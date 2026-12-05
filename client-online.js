@@ -173,7 +173,6 @@
     if (serverPlayer.hair_style) state.hairId = serverPlayer.hair_style;
     if (serverPlayer.glasses_style) state.glassesStyle = serverPlayer.glasses_style;
     if (serverPlayer.nickname) state.nickname = serverPlayer.nickname;
-    updateUI();
   }
 
   window.BanyaOnline = {
