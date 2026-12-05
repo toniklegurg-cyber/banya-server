@@ -1,11 +1,13 @@
 /**
  * client-online.js (часть 1)
  * Сетевой модуль для игры "Русская Баня".
+ * Вставь этот скрипт в твой HTML ПОСЛЕ основного игрового скрипта.
  */
+
 (() => {
   'use strict';
 
-  const SERVER_URL = 'https://banya-server.onrender.com';
+  const SERVER_URL = 'http://localhost:3000'; // <-- замени на адрес своего сервера
 
   const online = {
     socket: null,
@@ -59,9 +61,7 @@
         shoes_color: p.shoes_color || '#ffffff',
         gloves_color: p.gloves_color || 'none',
         hair_style: p.hair_style || 'none',
-        glasses_style: p.glasses_style || 'none',
-        money: p.money || 10,
-        energy: p.energy || 100
+        glasses_style: p.glasses_style || 'none'
       };
       console.log('[ONLINE] Player joined', p.nickname);
     });
@@ -95,16 +95,11 @@
     });
   }
 
+  // Вход / регистрация по нику
   function loginWithNickname(nickname, onSuccess, onError) {
     if (!online.socket) connectSocket();
     if (!online.socket) return;
-
-    let timeout = setTimeout(() => {
-      onError && onError('Сервер недоступен. Игра будет работать офлайн.');
-    }, 5000);
-
     online.socket.emit('join', { nickname }, (resp) => {
-      clearTimeout(timeout);
       if (resp && resp.ok) {
         online.myId = resp.playerId;
         online.ready = true;
@@ -116,6 +111,7 @@
     });
   }
 
+  // Отправка позиции серверу (вызывать из игрового цикла)
   function syncPlayer(localPlayer) {
     if (!online.ready || !online.socket || !localPlayer) return;
     const now = Date.now();
@@ -129,11 +125,13 @@
     });
   }
 
+  // Сохранение профиля
   function saveProfile(profile) {
     if (!online.ready || !online.socket) return;
     online.socket.emit('save', profile || {});
   }
 
+  // Отрисовка удалённых игроков (вызывать в render() после своего игрока)
   function renderRemotePlayers(ctx, worldToScreen, scale) {
     if (!online.ready) return;
     Object.values(online.players).forEach((p) => {
@@ -199,23 +197,22 @@
   }
 
   function applyServerPlayerToLocal(serverPlayer) {
-    if (serverPlayer.x !== undefined) state.player.x = serverPlayer.x;
-    if (serverPlayer.y !== undefined) state.player.y = serverPlayer.y;
-    if (serverPlayer.money !== undefined) state.money = serverPlayer.money;
-    if (serverPlayer.energy !== undefined) state.energy = serverPlayer.energy;
-    if (serverPlayer.shirt_color) state.shirtColor = serverPlayer.shirt_color;
-    if (serverPlayer.shorts_color) state.shortsColor = serverPlayer.shorts_color;
-    if (serverPlayer.hat_color) state.hatColor = serverPlayer.hat_color;
-    if (serverPlayer.bathHatColor !== undefined) state.bathHatColor = serverPlayer.bathHatColor;
-    if (serverPlayer.hatStyle) state.hatStyle = serverPlayer.hatStyle;
-    if (serverPlayer.shoes_color) state.shoesColor = serverPlayer.shoes_color;
-    if (serverPlayer.gloves_color) state.glovesColor = serverPlayer.gloves_color;
-    if (serverPlayer.hair_style) state.hairId = serverPlayer.hair_style;
-    if (serverPlayer.glasses_style) state.glassesStyle = serverPlayer.glasses_style;
-    if (serverPlayer.nickname) state.nickname = serverPlayer.nickname;
-    updateUI();
+    // Примени загруженные с сервера данные к локальному state.
+    // Подставь свои имена переменных из основного кода:
+    /*
+    if (window.state) {
+      if (serverPlayer.x !== undefined) window.state.player.x = serverPlayer.x;
+      if (serverPlayer.y !== undefined) window.state.player.y = serverPlayer.y;
+      if (serverPlayer.money !== undefined) window.state.money = serverPlayer.money;
+      if (serverPlayer.energy !== undefined) window.state.energy = serverPlayer.energy;
+      if (serverPlayer.shirt_color) window.state.shirtColor = serverPlayer.shirt_color;
+      if (serverPlayer.shorts_color) window.state.shortsColor = serverPlayer.shorts_color;
+      if (serverPlayer.hat_color) window.state.hatColor = serverPlayer.hat_color;
+    }
+    */
   }
 
+  // Экспорт
   window.BanyaOnline = {
     connect: connectSocket,
     login: loginWithNickname,
