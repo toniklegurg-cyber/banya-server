@@ -1165,16 +1165,7 @@ if (offlineLoginBtn) {
         state.hatStyle = 'classic';
         document.querySelectorAll('.hatOption').forEach(x => x.classList.remove('selected'));
         el.classList.add('selected');
-        state.room = 'lobby';
-        gameScreen.style.display = 'block';
-        resizeCanvas();
-        const roomObj = ROOMS['lobby'] || ROOMS[state.room];
-        state.player.x = roomObj.spawn.x;
-        state.player.y = roomObj.spawn.y;
-        state.player.action = 'idle';
-        state.camera.x = state.player.x;
-        state.camera.y = state.player.y;
-        setTimeout(startGame, 250);
+        startGame();
       });
       hatGrid.appendChild(el);
     });
@@ -1269,17 +1260,8 @@ loginBtn.addEventListener('click', async () => {
               state.hatStyle = 'classic';
               document.querySelectorAll('.hatOption').forEach(x => x.classList.remove('selected'));
               el.classList.add('selected');
-              state.room = 'lobby';
-              gameScreen.style.display = 'block';
-              resizeCanvas();
-              const roomObj = ROOMS['lobby'] || ROOMS[state.room];
-              state.player.x = roomObj.spawn.x;
-              state.player.y = roomObj.spawn.y;
-              state.player.action = 'idle';
-              state.camera.x = state.player.x;
-              state.camera.y = state.player.y;
               syncCurrentProfileToServer();
-              setTimeout(startGame, 250);
+              startGame();
             });
             hatGrid.appendChild(el);
           });
@@ -1300,24 +1282,27 @@ function startGame() {
   hatScreen.style.display = 'none';
   gameScreen.style.display = 'block';
 
-  state.userZoom = state.userZoom || 1;
-  state.room = state.room && ROOMS[state.room] ? state.room : 'lobby';
-  const roomObj = ROOMS[state.room] || ROOMS['lobby'];
-
+  state.room = 'lobby';
+  state.userZoom = 1;
   resizeCanvas();
+
+  state.player.x = 200;
+  state.player.y = 300;
+  state.camera.x = 200;
+  state.camera.y = 300;
+
   updateUI();
   spawnPlayer(false);
 
-  if (roomObj) {
+  const roomObj = ROOMS[state.room] || ROOMS['lobby'];
+  if (roomObj && roomObj.spawn) {
     state.player.x = roomObj.spawn.x;
     state.player.y = roomObj.spawn.y;
-  } else {
-    state.player.x = 200;
-    state.player.y = 300;
+    state.camera.x = state.player.x;
+    state.camera.y = state.player.y;
   }
+
   state.player.action = 'idle';
-  state.camera.x = state.player.x;
-  state.camera.y = state.player.y;
   state.gameTime = 0;
   state.phaseIndex = 0;
   state.phase = PHASES[0];
@@ -5910,6 +5895,15 @@ function loop(now) {
     }
   } catch (err) {
     console.error('[Game Loop Error]:', err);
+    if (typeof ctx !== 'undefined' && ctx) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+      ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('Game Error: ' + (err.message || err), 20, 60);
+      ctx.restore();
+    }
   }
   requestAnimationFrame(loop);
 }
