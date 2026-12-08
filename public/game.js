@@ -1274,6 +1274,17 @@ function startGame() {
   state.screen = 'game';
   hatScreen.style.display = 'none';
   gameScreen.style.display = 'block';
+  if (!ROOMS[state.room]) {
+    state.room = 'lobby';
+    spawnPlayer(false);
+  }
+  const roomObj = ROOMS[state.room];
+  if (roomObj) {
+    if (state.player.x < 20 || state.player.x > roomObj.w - 20 || state.player.y < 20 || state.player.y > roomObj.h - 20) {
+      state.player.x = roomObj.spawn.x;
+      state.player.y = roomObj.spawn.y;
+    }
+  }
   updateUI();
   resizeCanvas();
   spawnPlayer(false);
@@ -1301,6 +1312,9 @@ function resizeCanvas() {
   canvas.width = w * dpr; canvas.height = h * dpr;
   canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (!ROOMS[state.room]) {
+    state.room = 'lobby';
+  }
   const room = ROOMS[state.room];
   baseScale = Math.min(w / room.w, h / room.h);
   scale = baseScale * getRoomZoom(state.room) * state.userZoom;

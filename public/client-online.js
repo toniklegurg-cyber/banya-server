@@ -369,8 +369,20 @@
   }
   function applyServerPlayerToLocal(serverPlayer){
     if(window.state && serverPlayer){
+      if(serverPlayer.room !== undefined) window.state.room = serverPlayer.room;
+      if(!window.ROOMS || !window.ROOMS[window.state.room]) {
+        window.state.room = 'lobby';
+        if(typeof spawnPlayer === 'function') spawnPlayer(false);
+      }
       if(serverPlayer.x !== undefined) window.state.player.x = serverPlayer.x;
       if(serverPlayer.y !== undefined) window.state.player.y = serverPlayer.y;
+      const roomObj = window.ROOMS && window.ROOMS[window.state.room];
+      if (roomObj) {
+        if (window.state.player.x < 20 || window.state.player.x > roomObj.w - 20 || window.state.player.y < 20 || window.state.player.y > roomObj.h - 20) {
+          window.state.player.x = roomObj.spawn.x;
+          window.state.player.y = roomObj.spawn.y;
+        }
+      }
       if(serverPlayer.money !== undefined) window.state.money = serverPlayer.money;
       if(serverPlayer.energy !== undefined) window.state.energy = serverPlayer.energy;
       if(serverPlayer.shirt_color) window.state.shirtColor = serverPlayer.shirt_color;
