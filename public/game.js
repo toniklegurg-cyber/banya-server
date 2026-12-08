@@ -1281,19 +1281,22 @@ function startGame() {
   state.screen = 'game';
   hatScreen.style.display = 'none';
   gameScreen.style.display = 'block';
-  if (!ROOMS[state.room]) {
-    state.room = 'lobby';
-    spawnPlayer(false);
-  }
+
+  state.room = 'lobby';
   const roomObj = ROOMS[state.room];
   if (roomObj) {
-    if (state.player.x < 20 || state.player.x > roomObj.w - 20 || state.player.y < 20 || state.player.y > roomObj.h - 20) {
-      state.player.x = roomObj.spawn.x;
-      state.player.y = roomObj.spawn.y;
-    }
+    state.player.x = roomObj.w / 2;
+    state.player.y = roomObj.h / 2;
+  } else {
+    state.player.x = 200;
+    state.player.y = 300;
   }
-  updateUI();
+  state.player.action = 'idle';
+  state.camera.x = state.player.x;
+  state.camera.y = state.player.y;
+
   resizeCanvas();
+  updateUI();
   spawnPlayer(false);
   state.gameTime = 0;
   state.phaseIndex = 0;
@@ -4763,7 +4766,11 @@ function drawCurrentRoom() {
 }
 
 function drawGuestsInRoom(roomName) {
-  for (const g of state.guests) if (g.room === roomName) drawGuest(g);
+  if (!Array.isArray(state.guests)) return;
+  for (const g of state.guests) {
+    if (!g || g.room !== roomName || g.x === undefined || g.y === undefined || isNaN(g.x) || isNaN(g.y)) continue;
+    drawGuest(g);
+  }
 }
 
 function drawGuestNameTag(sx, sy, g) {
@@ -4852,6 +4859,7 @@ function drawGuestInWater(sx, sy, r, g, skin, kind) {
 }
 
 function drawGuest(g) {
+  if (!g || g.x === undefined || g.y === undefined || isNaN(g.x) || isNaN(g.y) || !ROOMS[g.room]) return;
   if (g.action === 'in_toilet') return; // Скрыт за закрытой дверью туалета
 
   const s = worldToScreen(g.x, g.y);
