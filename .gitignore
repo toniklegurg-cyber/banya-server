@@ -1,0 +1,5 @@
+node_modules/
+players.json
+.env
+.DS_Store
+*.log

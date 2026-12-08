@@ -1,0 +1,127 @@
+﻿(() => {
+  'use strict';
+  const SERVER_URL = window.BANYA_SERVER_URL ||
+    (location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+      ? 'http://localhost:3000'
+      : '');
+  const online = { socket: null, myId: null, connected: false, players: {}, ready: false, offline: false, lastSend: 0, sendInterval: 100, connectStart: 0 };
+  function connectSocket(){
+    if(online.socket) return;
+    online.connectStart = Date.now();
+    online.socket = io(SERVER_URL, { transports: ['websocket', 'polling'], timeout: 20000, reconnection: true, reconnectionAttempts: 3 });
+    online.socket.on('connect', () => { online.connected = true; online.ready = true; online.offline = false; updateOnlineStatus('Онлайн', '#4CAF50'); });
+    online.socket.on('disconnect', () => { online.connected = false; online.ready = false; if(!online.offline) updateOnlineStatus('Офлайн', '#e53935'); });
+    online.socket.on('connect_error', (err) => { if(!online.offline && Date.now() - online.connectStart > 20000) goOffline('Сервер засыпает. Подождите и обновите страницу.'); });
+    online.socket.on('joined', (data) => { if(!data || !data.ok) return; online.myId = data.playerId; online.ready = true; online.offline = false; applyServerPlayerToLocal(data.player); });
+    online.socket.on('playerJoined', (p) => { if(p.id === online.myId) return; online.players[p.id] = { x: p.x, y: p.y, dir: p.dir || 0, action: p.action || 'idle', room: p.room || 'lobby', nickname: p.nickname, shirt_color: p.shirt_color || '#4CAF50', shorts_color: p.shorts_color || '#ffffff', hat_color: p.hat_color || '#ffffff', hat_style: p.hat_style || 'classic', shoes_color: p.shoes_color || 'none', shoes_style: p.shoes_style || 'classic', gloves_color: p.gloves_color || 'none', gloves_style: p.gloves_style || 'classic', hair_style: p.hair_style || 'none', glasses_style: p.glasses_style || 'none', money: p.money || 10, energy: p.energy || 100 }; });
+    online.socket.on('playerMoved', (p) => { if(p.id === online.myId) return; if(!online.players[p.id]) online.players[p.id] = { nickname:'Игрок', x:0, y:0, dir:0, action:'idle', room: p.room || 'lobby' }; online.players[p.id].x = p.x; online.players[p.id].y = p.y; online.players[p.id].dir = p.dir || 0; online.players[p.id].action = p.action || 'idle'; if(p.room) online.players[p.id].room = p.room; });
+    online.socket.on('playerRoomChanged', (p) => { if(p.id === online.myId) return; if(!online.players[p.id]) online.players[p.id] = { nickname:'Игрок', x:0, y:0, dir:0, action:'idle', room: p.room || 'lobby' }; online.players[p.id].room = p.room; online.players[p.id].x = p.x; online.players[p.id].y = p.y; online.players[p.id].dir = p.dir || 0; online.players[p.id].action = p.action || 'idle'; });
+    online.socket.on('playerAction', (p) => { if(p.id === online.myId) return; if(!online.players[p.id]) online.players[p.id] = { nickname:'Игрок', x:0, y:0, dir:0, action:'idle', room: p.room || 'lobby' }; online.players[p.id].action = p.action || 'idle'; online.players[p.id].x = p.x; online.players[p.id].y = p.y; });
+    online.socket.on('playerProfileUpdated', (p) => { if(p.id === online.myId) return; if(!online.players[p.id]) online.players[p.id] = { nickname:'Игрок', x:0, y:0, dir:0, action:'idle', room: p.room || 'lobby' }; Object.assign(online.players[p.id], p); });
+  }
+  function goOffline(msg){ online.offline = true; online.ready = true; updateOnlineStatus(msg || 'Офлайн', '#666'); }
+  function loginWithNickname(nickname, userId, onSuccess, onError){
+    if(!online.socket) connectSocket(); if(!online.socket) return;
+    let timeout = setTimeout(() => { goOffline('Сервер не отвечает. Игра будет работать офлайн.'); onSuccess && onSuccess({ id: userId || Date.now(), nickname, x: 400, y: 300, dir: 0, action: 'idle', room: window.state ? window.state.room : 'lobby', money: 10, energy: 100, shirt_color: '#4CAF50', shorts_color: '#ffffff', hat_color: '#ffffff', shoes_color: 'none', gloves_color: 'none', hair_style: 'none', glasses_style: 'none' }); }, 20000);
+    const currentRoom = window.state ? window.state.room : 'lobby';
+    online.socket.emit('join', { nickname, id: userId, room: currentRoom }, (resp) => { clearTimeout(timeout); if(resp && resp.ok){ online.myId = resp.playerId; online.ready = true; online.offline = false; applyServerPlayerToLocal(resp.player); onSuccess && onSuccess(resp.player); } else { onError && onError(resp && resp.error ? resp.error : 'Ошибка входа'); } });
+  }
+  function syncPlayer(localPlayer){ if(online.offline || !online.ready || !online.socket || !localPlayer) return; const now = Date.now(); if(now - online.lastSend < online.sendInterval) return; online.lastSend = now; online.socket.emit('move', { x: localPlayer.x !== undefined ? localPlayer.x : 0, y: localPlayer.y !== undefined ? localPlayer.y : 0, dir: localPlayer.dir !== undefined ? localPlayer.dir : 0, action: localPlayer.action || 'idle', room: window.state ? window.state.room : 'lobby' }); }
+  function notifyRoomChange(roomName, localPlayer){ if(online.offline || !online.ready || !online.socket) return; online.socket.emit('roomChange', { room: roomName, x: localPlayer ? localPlayer.x : 0, y: localPlayer ? localPlayer.y : 0, dir: localPlayer ? localPlayer.dir : 0, action: localPlayer ? localPlayer.action : 'idle' }); }
+  function saveProfile(profile){ if(online.offline || !online.ready || !online.socket) return; online.socket.emit('save', profile || {}); if(online.socket) online.socket.emit('profileUpdated', profile || {}); }
+  function renderRemotePlayers(ctx, worldToScreen, scale){
+    if(online.offline || !online.ready) return;
+    const currentRoom = window.state ? window.state.room : 'lobby';
+    Object.values(online.players).forEach((p) => {
+      const pRoom = p.room || 'lobby';
+      if (pRoom !== currentRoom) return;
+
+      const s = worldToScreen ? worldToScreen(p.x, p.y) : { x: p.x, y: p.y };
+      const r = 18 * (scale || 1) * 1.3;
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y + r*0.94, r*0.82, r*0.3, 0, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      const isWhipping = false;
+
+      const backup = {
+        dir: window.state.player.dir,
+        action: window.state.player.action,
+        shirtColor: window.state.shirtColor,
+        shortsColor: window.state.shortsColor,
+        hatColor: window.state.hatColor,
+        bathHatColor: window.state.bathHatColor,
+        hatStyle: window.state.hatStyle,
+        shoesColor: window.state.shoesColor,
+        glovesColor: window.state.glovesColor,
+        hairId: window.state.hairId,
+        glassesColor: window.state.glassesColor,
+        broomState: window.state.player.broomState
+      };
+
+      try {
+        window.state.player.dir = p.dir !== undefined ? p.dir : 0;
+        window.state.player.action = p.action || 'idle';
+        window.state.shirtColor = p.shirt_color !== undefined ? p.shirt_color : (p.shirtColor || window.state.shirtColor);
+        window.state.shortsColor = p.shorts_color !== undefined ? p.shorts_color : (p.shortsColor || window.state.shortsColor);
+        window.state.hatColor = p.hat_color !== undefined ? p.hat_color : (p.hatColor || window.state.hatColor);
+        window.state.bathHatColor = p.bath_hat_color !== undefined ? p.bath_hat_color : (p.bathHatColor || window.state.bathHatColor);
+        window.state.hatStyle = p.hat_style !== undefined ? p.hat_style : (p.hatStyle || window.state.hatStyle);
+        window.state.shoesColor = p.shoes_color !== undefined ? p.shoes_color : (p.shoesColor || window.state.shoesColor);
+        window.state.glovesColor = p.gloves_color !== undefined ? p.gloves_color : (p.glovesColor || window.state.glovesColor);
+        window.state.hairId = p.hair_style !== undefined ? p.hair_style : (p.hairId || window.state.hairId);
+        window.state.glassesColor = p.glasses_style !== undefined ? p.glasses_style : (p.glassesColor || window.state.glassesColor);
+        window.state.player.broomState = 'none';
+
+        if (window.BanyaDraw) {
+          if (p.action === 'lying') {
+            window.BanyaDraw.lying(r, 'vertical', 'top', isWhipping);
+          } else if (p.action === 'eating') {
+            window.BanyaDraw.eating(r, p.foodEmoji || '🍔');
+          } else if (p.action === 'sitting') {
+            window.BanyaDraw.seated(r, isWhipping);
+          } else {
+            window.BanyaDraw.standing(r, isWhipping);
+          }
+        }
+      } finally {
+        window.state.player.dir = backup.dir;
+        window.state.player.action = backup.action;
+        window.state.shirtColor = backup.shirtColor;
+        window.state.shortsColor = backup.shortsColor;
+        window.state.hatColor = backup.hatColor;
+        window.state.bathHatColor = backup.bathHatColor;
+        window.state.hatStyle = backup.hatStyle;
+        window.state.shoesColor = backup.shoesColor;
+        window.state.glovesColor = backup.glovesColor;
+        window.state.hairId = backup.hairId;
+        window.state.glassesColor = backup.glassesColor;
+        window.state.player.broomState = backup.broomState;
+      }
+
+      if (p.nickname) {
+        ctx.save();
+        ctx.font = `bold ${11 * (scale || 1)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+        ctx.lineWidth = 2.5 * (scale || 1);
+        ctx.fillStyle = '#fff';
+        const nickOffset = -r * 1.25 * 1.3;
+        ctx.strokeText(p.nickname, 0, nickOffset);
+        ctx.fillText(p.nickname, 0, nickOffset);
+        ctx.restore();
+      }
+      ctx.restore();
+    });
+  }
+  function updateOnlineStatus(text, color){ let el = document.getElementById('onlineStatus'); if(!el){ el = document.createElement('div'); el.id = 'onlineStatus'; el.style.position = 'absolute'; el.style.top = '10px'; el.style.right = '10px'; el.style.padding = '6px 12px'; el.style.borderRadius = '10px'; el.style.color = '#fff'; el.style.fontWeight = 'bold'; el.style.fontSize = '14px'; el.style.zIndex = '100'; el.style.pointerEvents = 'none'; el.style.background = 'rgba(0,0,0,0.6)'; el.style.border = '1px solid rgba(255,255,255,0.2)'; document.body.appendChild(el); } el.textContent = text; el.style.background = color || '#666'; }
+  function applyServerPlayerToLocal(serverPlayer){ if(window.state){ if(serverPlayer.x !== undefined) window.state.player.x = serverPlayer.x; if(serverPlayer.y !== undefined) window.state.player.y = serverPlayer.y; if(serverPlayer.money !== undefined) window.state.money = serverPlayer.money; if(serverPlayer.energy !== undefined) window.state.energy = serverPlayer.energy; if(serverPlayer.shirt_color) window.state.shirtColor = serverPlayer.shirt_color; if(serverPlayer.shorts_color) window.state.shortsColor = serverPlayer.shorts_color; if(serverPlayer.hat_color) window.state.hatColor = serverPlayer.hat_color; if(serverPlayer.shoes_color) window.state.shoesColor = serverPlayer.shoes_color; if(serverPlayer.gloves_color) window.state.glovesColor = serverPlayer.gloves_color; if(serverPlayer.hair_style) window.state.hairId = serverPlayer.hair_style; if(serverPlayer.glasses_style) window.state.glassesColor = serverPlayer.glasses_style; } }
+  window.BanyaOnline = { connect: connectSocket, login: loginWithNickname, sync: syncPlayer, renderRemote: renderRemotePlayers, save: saveProfile, get ready(){ return online.ready; }, get myId(){ return online.myId; }, get players(){ return online.players; }, get offline(){ return online.offline; } };
+  window.addEventListener('beforeunload', () => { if(online.ready && online.socket && !online.offline) online.socket.emit('save', {}); });
+})();
