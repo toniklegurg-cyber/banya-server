@@ -1165,6 +1165,15 @@ if (offlineLoginBtn) {
         state.hatStyle = 'classic';
         document.querySelectorAll('.hatOption').forEach(x => x.classList.remove('selected'));
         el.classList.add('selected');
+        state.room = 'lobby';
+        gameScreen.style.display = 'block';
+        resizeCanvas();
+        const roomObj = ROOMS['lobby'] || ROOMS[state.room];
+        state.player.x = roomObj.spawn.x;
+        state.player.y = roomObj.spawn.y;
+        state.player.action = 'idle';
+        state.camera.x = state.player.x;
+        state.camera.y = state.player.y;
         setTimeout(startGame, 250);
       });
       hatGrid.appendChild(el);
@@ -1260,6 +1269,15 @@ loginBtn.addEventListener('click', async () => {
               state.hatStyle = 'classic';
               document.querySelectorAll('.hatOption').forEach(x => x.classList.remove('selected'));
               el.classList.add('selected');
+              state.room = 'lobby';
+              gameScreen.style.display = 'block';
+              resizeCanvas();
+              const roomObj = ROOMS['lobby'] || ROOMS[state.room];
+              state.player.x = roomObj.spawn.x;
+              state.player.y = roomObj.spawn.y;
+              state.player.action = 'idle';
+              state.camera.x = state.player.x;
+              state.camera.y = state.player.y;
               syncCurrentProfileToServer();
               setTimeout(startGame, 250);
             });
@@ -1285,9 +1303,14 @@ function startGame() {
   state.userZoom = state.userZoom || 1;
   state.room = state.room && ROOMS[state.room] ? state.room : 'lobby';
   const roomObj = ROOMS[state.room] || ROOMS['lobby'];
+
+  resizeCanvas();
+  updateUI();
+  spawnPlayer(false);
+
   if (roomObj) {
-    state.player.x = roomObj.w / 2;
-    state.player.y = roomObj.h / 2;
+    state.player.x = roomObj.spawn.x;
+    state.player.y = roomObj.spawn.y;
   } else {
     state.player.x = 200;
     state.player.y = 300;
@@ -1295,10 +1318,6 @@ function startGame() {
   state.player.action = 'idle';
   state.camera.x = state.player.x;
   state.camera.y = state.player.y;
-
-  resizeCanvas();
-  updateUI();
-  spawnPlayer(false);
   state.gameTime = 0;
   state.phaseIndex = 0;
   state.phase = PHASES[0];
@@ -3565,6 +3584,11 @@ function update(dt) {
   state.interactTarget = findInteractTarget();
   updateActionButton();
   updateFog(dt);
+
+  if (room && room.w && room.h) {
+    p.x = Math.max(30, Math.min(room.w - 30, p.x));
+    p.y = Math.max(30, Math.min(room.h - 30, p.y));
+  }
 }
 
 // ====== ЕДА ИГРОКА ======
