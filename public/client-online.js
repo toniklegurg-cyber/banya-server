@@ -94,7 +94,34 @@
     online.socket.on('guestsSync', (serverGuestsArr) => {
       if(!window.state) return;
       if(window.BanyaOnline && !window.BanyaOnline.offline) {
-        window.state.guests = serverGuestsArr || [];
+        if (!Array.isArray(window.state.guests)) {
+          window.state.guests = serverGuestsArr || [];
+          return;
+        }
+        const incoming = serverGuestsArr || [];
+        const incomingMap = new Map(incoming.map(g => [g.id, g]));
+
+        for (let i = window.state.guests.length - 1; i >= 0; i--) {
+          const localG = window.state.guests[i];
+          if (incomingMap.has(localG.id)) {
+            const incG = incomingMap.get(localG.id);
+            const isBusyByMe = localG.busyBy === online.myId || localG === window.state.steamSession?.guestId;
+            if (!isBusyByMe) {
+              Object.assign(localG, incG);
+            } else {
+              localG.room = incG.room !== undefined ? incG.room : localG.room;
+              localG.name = incG.name !== undefined ? incG.name : localG.name;
+            }
+            incomingMap.delete(localG.id);
+          } else {
+            if (localG.busyBy !== online.myId) {
+              window.state.guests.splice(i, 1);
+            }
+          }
+        }
+        for (const [id, incG] of incomingMap.entries()) {
+          window.state.guests.push(incG);
+        }
       }
     });
     online.socket.on('guestUpdated', (updatedG) => {

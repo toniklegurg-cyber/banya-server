@@ -219,8 +219,8 @@ const state = {
     zoneCirclesScreen: []
   },
   steamLevel: 0,
+  steamThrowCount: 0,
   pendingRewards: [],
-  floatingTexts: [],
   joystick: { active: false, dx: 0, dy: 0, id: null, baseX: 0, baseY: 0 },
   eatingUntil: 0,
   interactTarget: null,
@@ -2827,17 +2827,22 @@ function handleInteract(target, buttonKind) {
   const now = state.gameTime;
 
   if (target.type === 'stove') {
+    if (state.steamThrowCount >= 5 || state.steamLevel >= 100) {
+      sayPlayer('Парку уже на максимуме (5/5)!', 2000);
+      return;
+    }
     if (state.energy < 2) {
       sayPlayer('Устал! Нужно перекусить или отдохнуть.', 2000);
       return;
     }
     state.energy = Math.max(0, state.energy - 2);
-    state.steamLevel = Math.min(100, state.steamLevel + 25);
+    state.steamThrowCount = Math.min(5, (state.steamThrowCount || 0) + 1);
+    state.steamLevel = Math.min(100, state.steamThrowCount * 20);
     updateUI();
-    sayPlayer('Поддал парку! Пш-ш-ш!', 2400);
+    sayPlayer(`Поддал парку (${state.steamThrowCount}/5)! Пш-ш-ш!`, 2400);
     const room = ROOMS['steam'];
     if (room && room.stove) {
-      addFloatingText('steam', room.stove.x + room.stove.w / 2, room.stove.y - 15, '+25 Пар 💨', '#ffffff');
+      addFloatingText('steam', room.stove.x + room.stove.w / 2, room.stove.y - 15, `+20 Пар (${state.steamThrowCount}/5) 💨`, '#ffffff');
     }
     updateActionButton();
     return;
@@ -3457,6 +3462,7 @@ function update(dt) {
 
   if (state.room === 'steam') {
     state.steamLevel = Math.max(0, state.steamLevel - 1.5 * dt);
+    state.steamThrowCount = Math.min(5, Math.floor(state.steamLevel / 20));
     if (state.energy > 0 && state.steamLevel > 0) {
       const extraDrain = (state.steamLevel / 100) * 0.8 * dt;
       state.energy = Math.max(0, state.energy - extraDrain);
@@ -3464,6 +3470,7 @@ function update(dt) {
     }
   } else {
     state.steamLevel = Math.max(0, state.steamLevel - 1.5 * dt);
+    state.steamThrowCount = Math.min(5, Math.floor(state.steamLevel / 20));
   }
 
   if (state.room === 'steam' && state.energy > 0) {
@@ -3579,6 +3586,27 @@ function chooseFood(item) {
 // ====== ТУМАН ======
 const fogParticles = [];
 for (let i = 0; i < 140; i++) fogParticles.push({ x: Math.random() * 680, y: Math.random() * 580, r: 28 + Math.random() * 65, a: 0.04 + Math.random() * 0.075, vx: (Math.random() - 0.5) * 6, vy: (Math.random() - 0.5) * 3 });
+
+let cachedFogCanvas = null;
+const cachedFogSize = 128;
+function getCachedFogParticleCanvas() {
+  if (!cachedFogCanvas) {
+    cachedFogCanvas = document.createElement('canvas');
+    cachedFogCanvas.width = cachedFogSize;
+    cachedFogCanvas.height = cachedFogSize;
+    const fCtx = cachedFogCanvas.getContext('2d');
+    const r = cachedFogSize / 2;
+    const grd = fCtx.createRadialGradient(r, r, 0, r, r, r);
+    grd.addColorStop(0, 'rgba(255,250,240,1)');
+    grd.addColorStop(1, 'rgba(255,250,240,0)');
+    fCtx.fillStyle = grd;
+    fCtx.beginPath();
+    fCtx.arc(r, r, r, 0, Math.PI * 2);
+    fCtx.fill();
+  }
+  return cachedFogCanvas;
+}
+
 function updateFog(dt) {
   if (state.room !== 'steam') return;
   for (const p of fogParticles) {
@@ -3590,13 +3618,14 @@ function updateFog(dt) {
 function drawFog() {
   if (state.room !== 'steam') return;
   ctx.save();
+  const fogImg = getCachedFogParticleCanvas();
   for (const p of fogParticles) {
     const s = worldToScreen(p.x, p.y);
-    const grd = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, p.r * scale);
-    grd.addColorStop(0, `rgba(255,250,240,${p.a})`); grd.addColorStop(1, 'rgba(255,250,240,0)');
-    ctx.fillStyle = grd;
-    ctx.beginPath(); ctx.arc(s.x, s.y, p.r * scale, 0, Math.PI * 2); ctx.fill();
+    const sz = p.r * scale * 2;
+    ctx.globalAlpha = p.a * 2.2;
+    ctx.drawImage(fogImg, s.x - sz/2, s.y - sz/2, sz, sz);
   }
+  ctx.globalAlpha = 1.0;
   if (state.steamLevel > 0) {
     const alpha = (state.steamLevel / 100) * 0.45;
     ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
