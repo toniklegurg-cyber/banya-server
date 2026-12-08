@@ -422,57 +422,75 @@
   window.BanyaOnline = { connect: connectSocket, checkPlayer: checkPlayerExists, login: loginWithNickname, sync: syncPlayer, renderRemote: renderRemotePlayers, save: saveProfile, lockGuest, unlockGuest, updateGuest: updateGuestOnServer, guestSpawn: spawnGuestOnServer, get ready(){ return online.ready; }, get myId(){ return online.myId; }, get players(){ return online.players; }, get offline(){ return online.offline; } };
   window.addEventListener('beforeunload', () => {
     if(online.ready && online.socket && !online.offline) {
-      online.socket.emit('save', {
-        x: window.state ? window.state.player.x : 0,
-        y: window.state ? window.state.player.y : 0,
-        dir: window.state ? window.state.player.dir : 0,
-        action: window.state ? window.state.player.action : 'idle',
-        money: window.state ? window.state.money : 10,
-        energy: window.state ? window.state.energy : 100,
-        shirt_color: window.state ? window.state.shirtColor : undefined,
-        shirt_style: window.state ? window.state.shirtStyle : undefined,
-        shorts_color: window.state ? window.state.shortsColor : undefined,
-        shorts_style: window.state ? window.state.shortsStyle : undefined,
-        hat_color: window.state ? window.state.hatColor : undefined,
-        hat_style: window.state ? window.state.hatStyle : undefined,
-        shoes_color: window.state ? window.state.shoesColor : undefined,
-        shoes_style: window.state ? window.state.shoesStyle : undefined,
-        gloves_color: window.state ? window.state.glovesColor : undefined,
-        gloves_style: window.state ? window.state.glovesStyle : undefined,
-        hair_style: window.state ? window.state.hairId : undefined,
-        glasses_style: window.state ? window.state.glassesColor : undefined,
-        broom_state: window.state ? window.state.player.broomState : undefined,
-        purchased_ids: window.state ? Array.from(window.state.purchasedIds) : []
-      });
+      if (typeof window.syncCurrentProfileToServer === 'function') {
+        window.syncCurrentProfileToServer();
+      } else if (typeof saveProfile === 'function' && window.state) {
+        saveProfile({
+          x: window.state.player.x,
+          y: window.state.player.y,
+          dir: window.state.player.dir,
+          action: window.state.player.action,
+          money: window.state.money,
+          energy: window.state.energy,
+          shirt_color: window.state.shirtColor,
+          shirt_style: window.state.shirtStyle,
+          shorts_color: window.state.shortsColor,
+          shorts_style: window.state.shortsStyle,
+          hat_color: window.state.hatColor,
+          hat_style: window.state.hatStyle,
+          shoes_color: window.state.shoesColor,
+          shoes_style: window.state.shoesStyle,
+          gloves_color: window.state.glovesColor,
+          gloves_style: window.state.glovesStyle,
+          hair_style: window.state.hairId,
+          glasses_style: window.state.glassesColor,
+          broom_state: window.state.player.broomState,
+          purchased_ids: Array.from(window.state.purchasedIds || [])
+        });
+      }
     }
   });
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       if(online.ready && online.socket && !online.offline) {
-        online.socket.emit('save', {
-          x: window.state ? window.state.player.x : 0,
-          y: window.state ? window.state.player.y : 0,
-          dir: window.state ? window.state.player.dir : 0,
-          action: window.state ? window.state.player.action : 'idle',
-          money: window.state ? window.state.money : 10,
-          energy: window.state ? window.state.energy : 100,
-          shirt_color: window.state ? window.state.shirtColor : undefined,
-          shirt_style: window.state ? window.state.shirtStyle : undefined,
-          shorts_color: window.state ? window.state.shortsColor : undefined,
-          shorts_style: window.state ? window.state.shortsStyle : undefined,
-          hat_color: window.state ? window.state.hatColor : undefined,
-          hat_style: window.state ? window.state.hatStyle : undefined,
-          shoes_color: window.state ? window.state.shoesColor : undefined,
-          shoes_style: window.state ? window.state.shoesStyle : undefined,
-          gloves_color: window.state ? window.state.glovesColor : undefined,
-          gloves_style: window.state ? window.state.glovesStyle : undefined,
-          hair_style: window.state ? window.state.hairId : undefined,
-          glasses_style: window.state ? window.state.glassesColor : undefined,
-          broom_state: window.state ? window.state.player.broomState : undefined,
-          purchased_ids: window.state ? Array.from(window.state.purchasedIds) : []
-        });
+        if (typeof window.syncCurrentProfileToServer === 'function') {
+          window.syncCurrentProfileToServer();
+        } else if (typeof saveProfile === 'function' && window.state) {
+          saveProfile({
+            x: window.state.player.x,
+            y: window.state.player.y,
+            dir: window.state.player.dir,
+            action: window.state.player.action,
+            money: window.state.money,
+            energy: window.state.energy,
+            shirt_color: window.state.shirtColor,
+            shirt_style: window.state.shirtStyle,
+            shorts_color: window.state.shortsColor,
+            shorts_style: window.state.shortsStyle,
+            hat_color: window.state.hatColor,
+            hat_style: window.state.hatStyle,
+            shoes_color: window.state.shoesColor,
+            shoes_style: window.state.shoesStyle,
+            gloves_color: window.state.glovesColor,
+            gloves_style: window.state.glovesStyle,
+            hair_style: window.state.hairId,
+            glasses_style: window.state.glassesColor,
+            broom_state: window.state.player.broomState,
+            purchased_ids: Array.from(window.state.purchasedIds || [])
+          });
+        }
       }
     }
   });
+
+  if (window.Telegram && window.Telegram.WebApp && typeof window.Telegram.WebApp.onEvent === 'function') {
+    window.Telegram.WebApp.onEvent('viewportChanged', () => {
+      if (online.ready && online.socket && !online.offline) {
+        if (typeof window.syncCurrentProfileToServer === 'function') {
+          window.syncCurrentProfileToServer();
+        }
+      }
+    });
+  }
 })();

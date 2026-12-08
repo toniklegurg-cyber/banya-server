@@ -165,7 +165,10 @@ async function updatePlayerInDb(id, data) {
   if (pgPool) {
     try {
       const existing = await findPlayerById(strId);
-      if (!existing) return;
+      if (!existing) {
+        console.error(`[DB] updatePlayerInDb error: player not found for id ${strId}`);
+        return;
+      }
       const updated = { ...existing, ...data };
       const newTgId = updated.tgId || existing.tgId || null;
       const newNick = updated.nickname || existing.nickname || '';
@@ -173,16 +176,22 @@ async function updatePlayerInDb(id, data) {
       
       const { id: _ignoreId, tgId: _ignoreTg, nickname: _ignoreNick, last_seen: _ignoreLs, ...dataProps } = updated;
       
-      await pgPool.query(
+      const res = await pgPool.query(
         `UPDATE players SET tg_id = $1, nickname = $2, data = $3, last_seen = NOW() WHERE id = $4`,
         [newTgId, newNick, JSON.stringify(dataProps), pId]
       );
+      if (res.rowCount === 0) {
+        console.error(`[DB] updatePlayerInDb warning: 0 rows updated for id ${pId}`);
+      }
     } catch (err) {
       console.error('[DB] pg updatePlayerInDb error:', err);
     }
   } else {
     const idx = playersDb.findIndex(p => String(p.id) === strId || (p.tgId && String(p.tgId) === strId));
-    if (idx === -1) return;
+    if (idx === -1) {
+      console.error(`[DB] updatePlayerInDb error (JSON): player not found for id ${strId}`);
+      return;
+    }
     playersDb[idx] = { ...playersDb[idx], ...data, last_seen: new Date().toISOString() };
     saveDb();
   }
@@ -503,18 +512,20 @@ io.on('connection', (socket) => {
           io.emit('guestUnlocked', { guestId: g.id });
         }
       });
-      updatePlayerInDb(myPlayerId, {
-        x: p.x, y: p.y, dir: p.dir, action: p.action,
-        money: p.money, energy: p.energy,
-        shirt_color: p.shirt_color, shirt_style: p.shirt_style,
-        shorts_color: p.shorts_color, shorts_style: p.shorts_style,
-        hat_color: p.hat_color, hat_style: p.hat_style,
-        shoes_color: p.shoes_color, shoes_style: p.shoes_style,
-        gloves_color: p.gloves_color, gloves_style: p.gloves_style,
-        hair_style: p.hair_style, glasses_style: p.glasses_style,
-        broom_state: p.broom_state,
-        purchased_ids: p.purchased_ids
-      });
+      if (p.money !== undefined) {
+        updatePlayerInDb(myPlayerId, {
+          x: p.x, y: p.y, dir: p.dir, action: p.action,
+          money: p.money, energy: p.energy,
+          shirt_color: p.shirt_color, shirt_style: p.shirt_style,
+          shorts_color: p.shorts_color, shorts_style: p.shorts_style,
+          hat_color: p.hat_color, hat_style: p.hat_style,
+          shoes_color: p.shoes_color, shoes_style: p.shoes_style,
+          gloves_color: p.gloves_color, gloves_style: p.gloves_style,
+          hair_style: p.hair_style, glasses_style: p.glasses_style,
+          broom_state: p.broom_state,
+          purchased_ids: p.purchased_ids
+        });
+      }
       io.emit('playerLeft', { id: myPlayerId });
     }
     delete players[socket.id];

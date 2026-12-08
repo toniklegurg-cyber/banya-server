@@ -572,7 +572,14 @@ function updateUI() {
   const shopMoneyEl = $('shopMoneyText');
   if (shopMoneyEl) shopMoneyEl.textContent = state.money;
   updateShopNicknameBtn();
+  if (lastSavedMoney === undefined) {
+    lastSavedMoney = state.money;
+  } else if (state.money !== lastSavedMoney) {
+    lastSavedMoney = state.money;
+    syncCurrentProfileToServer();
+  }
 }
+let lastSavedMoney = undefined;
 function updatePhaseUI() {
   phaseBtn.childNodes[0].nodeValue = PHASE_EMOJI[state.phase];
   phasePopup.textContent = 'Сейчас: ' + PHASE_NAMES[state.phase];
@@ -5861,7 +5868,7 @@ function loop(now) {
   if (window.BanyaOnline && window.BanyaOnline.ready) {
     window.BanyaOnline.sync(state.player);
     window.BanyaOnline.renderRemote(ctx, worldToScreen, scale);
-    if (now - lastProfileSave > 5000) {
+    if (now - lastProfileSave > 1500) {
       lastProfileSave = now;
       syncCurrentProfileToServer();
     }
