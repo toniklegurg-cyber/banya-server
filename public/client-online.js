@@ -61,6 +61,7 @@
       if(!online.players[p.id]) online.players[p.id] = { nickname:'Игрок', x:0, y:0, dir:0, action:'idle', room: p.room || 'lobby' };
       Object.assign(online.players[p.id], p);
     });
+    }
   function goOffline(msg){ online.offline = true; online.ready = true; updateOnlineStatus(msg || 'Офлайн', '#666'); }
   function loginWithNickname(nickname, userId, onSuccess, onError){
     if(!online.socket) connectSocket(); if(!online.socket) return;
