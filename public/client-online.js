@@ -8,10 +8,10 @@
   function connectSocket(){
     if(online.socket) return;
     online.connectStart = Date.now();
-    online.socket = io(SERVER_URL, { transports: ['websocket', 'polling'], timeout: 20000, reconnection: true, reconnectionAttempts: 3 });
+    online.socket = io(SERVER_URL, { transports: ['websocket', 'polling'], timeout: 55000, reconnection: true, reconnectionAttempts: 10 });
     online.socket.on('connect', () => { online.connected = true; online.ready = true; online.offline = false; updateOnlineStatus('Онлайн', '#4CAF50'); });
     online.socket.on('disconnect', () => { online.connected = false; online.ready = false; if(!online.offline) updateOnlineStatus('Офлайн', '#e53935'); });
-    online.socket.on('connect_error', (err) => { if(!online.offline && Date.now() - online.connectStart > 20000) goOffline('Сервер засыпает. Подождите и обновите страницу.'); });
+    online.socket.on('connect_error', (err) => { if(!online.offline && Date.now() - online.connectStart > 55000) goOffline('Сервер засыпает. Подождите и обновите страницу.'); });
     online.socket.on('joined', (data) => { if(!data || !data.ok) return; online.myId = data.playerId; online.ready = true; online.offline = false; applyServerPlayerToLocal(data.player); });
     online.socket.on('playerJoined', (p) => {
       if(p.id === online.myId) return;
@@ -65,7 +65,7 @@
   function goOffline(msg){ online.offline = true; online.ready = true; updateOnlineStatus(msg || 'Офлайн', '#666'); }
   function loginWithNickname(nickname, userId, onSuccess, onError){
     if(!online.socket) connectSocket(); if(!online.socket) return;
-    let timeout = setTimeout(() => { goOffline('Сервер не отвечает. Игра будет работать офлайн.'); onSuccess && onSuccess({ id: userId || Date.now(), nickname, x: 400, y: 300, dir: 0, action: 'idle', room: window.state ? window.state.room : 'lobby', money: 10, energy: 100, shirt_color: '#4CAF50', shorts_color: '#ffffff', hat_color: '#ffffff', shoes_color: 'none', gloves_color: 'none', hair_style: 'none', glasses_style: 'none' }); }, 20000);
+    let timeout = setTimeout(() => { goOffline('Сервер не отвечает. Игра будет работать офлайн.'); onSuccess && onSuccess({ id: userId || Date.now(), nickname, x: 400, y: 300, dir: 0, action: 'idle', room: window.state ? window.state.room : 'lobby', money: 10, energy: 100, shirt_color: '#4CAF50', shorts_color: '#ffffff', hat_color: '#ffffff', shoes_color: 'none', gloves_color: 'none', hair_style: 'none', glasses_style: 'none' }); }, 55000);
     const currentRoom = window.state ? window.state.room : 'lobby';
     online.socket.emit('join', { nickname, id: userId, room: currentRoom }, (resp) => { clearTimeout(timeout); if(resp && resp.ok){ online.myId = resp.playerId; online.ready = true; online.offline = false; applyServerPlayerToLocal(resp.player); onSuccess && onSuccess(resp.player); } else { onError && onError(resp && resp.error ? resp.error : 'Ошибка входа'); } });
   }

@@ -1,0 +1,251 @@
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #1c140e; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+  #app { position: relative; width: 100%; height: 100%; }
+  #orientationOverlay {
+    position: absolute; inset: 0; background: #221811; z-index: 9999;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    color: #fff; text-align: center; padding: 20px;
+  }
+  #orientationOverlay h2 { font-size: 24px; margin-bottom: 10px; }
+  #orientationOverlay p { font-size: 16px; color: #dccab8; }
+  @media (orientation: portrait) { #orientationOverlay { display: flex; } }
+  #loginScreen {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px; padding: 24px;
+    background: linear-gradient(180deg, #7db8c9 0%, #c8e3e8 38%, #8b6844 38%, #5e4128 100%);
+    z-index: 100;
+  }
+  #loginScreen h1 { color: #fff; font-size: 20px; text-align: center; text-shadow: 0 2px 6px rgba(0,0,0,.45); }
+  #nickInput {
+    width: 100%; max-width: 280px; padding: 14px 16px; font-size: 18px;
+    border: none; border-radius: 12px; outline: none; text-align: center;
+    background: rgba(255,250,242,.95); color: #222;
+  }
+  #loginBtn {
+    width: 100%; max-width: 280px; padding: 14px; font-size: 18px; font-weight: 600;
+    border: none; border-radius: 12px; cursor: pointer; transition: .2s;
+    background: #4CAF50; color: #fff;
+  }
+  #loginBtn:disabled { background: #999; cursor: not-allowed; opacity: .6; }
+  #hatScreen {
+    position: absolute; inset: 0; display: none; flex-direction: column;
+    align-items: center; justify-content: center; gap: 20px; padding: 24px;
+    background: rgba(24,15,9,.82); z-index: 110;
+  }
+  #hatScreen h2 { color: #fff; font-size: 18px; }
+  #hatGrid {
+    display: flex; flex-wrap: nowrap; gap: 20px; justify-content: center;
+    max-width: 100%; overflow-x: auto; padding: 4px 8px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .hatOption {
+    width: 80px; height: 80px; cursor: pointer; flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center;
+    border: 3px solid transparent; border-radius: 12px; transition: .15s;
+    background: rgba(255,255,255,0.1);
+  }
+  .hatOption:active { transform: scale(.92); }
+  .hatOption.selected { border-color: #4CAF50; background: rgba(76, 175, 80, 0.3); }
+  .hatOption svg { width: 60px; height: 60px; }
+
+  /* Шкаф */
+  #wardrobeScreen {
+    position: absolute; inset: 0; display: none; flex-direction: column;
+    align-items: center; justify-content: flex-start; gap: 12px; padding: 16px;
+    background: rgba(26,16,10,.92); z-index: 120; overflow-y: auto;
+  }
+  #wardrobeScreen h2 { color: #fff; font-size: 20px; margin: 0; }
+  .wardrobe-header {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; max-width: 600px; gap: 10px;
+  }
+  .back-btn {
+    padding: 8px 14px; font-size: 14px; font-weight: 600; color: #fff;
+    background: #555; border: 2px solid #888; border-radius: 10px; cursor: pointer;
+  }
+  .back-btn:active { transform: scale(.95); }
+  .back-btn.hidden { visibility: hidden; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .tab-btn { padding: 8px 12px; background: #3a291e; color: #fff; border: 2px solid transparent; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  .tab-btn.active { background: #4CAF50; border-color: #fff; }
+  .tab-content { display: none; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+  .tab-content.active { display: flex; }
+  .items-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; max-width: 600px; }
+  .item-btn {
+    min-width: 76px; min-height: 78px; padding: 6px; border-radius: 12px; cursor: pointer; border: 3px solid transparent;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    background: rgba(255,255,255,0.1); transition: 0.15s; color: #f5efe6; font-size: 10px;
+  }
+  .item-btn.selected { border-color: #4CAF50; background: rgba(76, 175, 80, 0.3); }
+  .item-btn svg { width: 46px; height: 46px; }
+  .acc-group { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .acc-group-title { color: #cbb79e; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 2px; }
+  #closeWardrobeBtn {
+    margin-top: 8px; padding: 10px 22px; font-size: 16px; font-weight: 600;
+    background: #e53935; color: #fff; border: none; border-radius: 10px; cursor: pointer;
+  }
+
+  /* Магазин */
+  #shopScreen {
+    position: absolute; inset: 0; display: none; flex-direction: column;
+    align-items: center; justify-content: flex-start; gap: 12px; padding: 16px;
+    background: rgba(24,15,9,.94); z-index: 135; overflow-y: auto;
+  }
+  .shop-top-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; max-width: 640px; gap: 10px;
+  }
+  #shopScreen h2 { color: #fff; font-size: 20px; margin: 0; }
+  .shop-balance {
+    background: rgba(76,175,80,0.22); border: 1.5px solid #4CAF50;
+    color: #fff; font-weight: 700; padding: 6px 12px; border-radius: 10px; font-size: 14px;
+  }
+  .shop-cats { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 640px; }
+  .shop-cat-btn {
+    padding: 8px 12px; background: #3b281c; color: #fff; border: 2px solid transparent;
+    border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 600; transition: .15s;
+  }
+  .shop-cat-btn.active { background: #4CAF50; border-color: #fff; }
+  .shop-grid {
+    display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;
+    max-width: 640px; min-height: 110px;
+  }
+  .shop-card {
+    width: 128px; padding: 10px 8px; border-radius: 14px;
+    background: rgba(255,255,255,0.08); border: 2px solid rgba(255,255,255,0.14);
+    display: flex; flex-direction: column; align-items: center; gap: 6px; color: #fff;
+  }
+  .shop-card-name { font-size: 12px; font-weight: 600; text-align: center; }
+  .shop-card-sub { font-size: 10px; color: #cbb79e; text-align: center; }
+  .shop-buy-btn {
+    width: 100%; padding: 7px 8px; border: none; border-radius: 8px;
+    font-size: 12px; font-weight: 700; cursor: pointer; background: #4CAF50; color: #fff;
+  }
+  .shop-buy-btn.owned { background: #546e7a; color: #eceff1; cursor: default; }
+  .shop-buy-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .shop-coming-soon {
+    color: #ffd54f; font-size: 16px; font-weight: 600; padding: 28px 16px;
+    background: rgba(255,255,255,0.06); border-radius: 14px; text-align: center;
+  }
+
+  #gameScreen { position: absolute; inset: 0; display: none; }
+  #canvas { display: block; width: 100%; height: 100%; }
+  #statsPanel {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; align-items: center; gap: 12px; z-index: 20;
+    pointer-events: none; flex-wrap: wrap;
+  }
+  .stat-box {
+    background: rgba(25,16,10,0.68); border: 2px solid rgba(255,235,205,0.22);
+    border-radius: 12px; padding: 8px 12px; display: flex; align-items: center; gap: 8px;
+    color: #fff; font-weight: bold; font-size: 14px;
+  }
+  .energy-container {
+    display: flex; flex-direction: column; gap: 4px;
+    background: rgba(25,16,10,0.68); border: 2px solid rgba(255,235,205,0.22);
+    border-radius: 12px; padding: 8px 12px;
+  }
+  .energy-label { font-size: 10px; color: #e6d5c1; text-transform: uppercase; letter-spacing: 1px; }
+  .energy-bar-wrap { display: flex; align-items: center; gap: 8px; }
+  .energy-bar-bg {
+    width: 110px; height: 12px; background: rgba(0,0,0,0.55);
+    border-radius: 6px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+  .energy-bar-fill {
+    width: 100%; height: 100%; background: linear-gradient(90deg, #e53935, #ffb74d);
+    border-radius: 6px; transition: width 0.3s;
+  }
+  .energy-percent {
+    font-size: 13px; color: #fff; font-weight: bold;
+    min-width: 38px; text-align: right;
+    background: rgba(255,255,255,0.08);
+    padding: 1px 6px; border-radius: 6px;
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+  #shopBtn {
+    pointer-events: auto;
+    background: #4CAF50; border: 2px solid #fff; border-radius: 12px;
+    padding: 8px 16px; color: #fff; font-weight: bold; font-size: 14px;
+    cursor: pointer; margin-left: auto;
+  }
+  #shopBtn:active { transform: scale(0.95); }
+  #phaseBtn {
+    pointer-events: auto;
+    background: rgba(25,16,10,0.68); border: 2px solid rgba(255,235,205,0.22);
+    border-radius: 12px; padding: 8px 12px; color: #fff; font-weight: bold; font-size: 16px;
+    cursor: pointer; position: relative;
+  }
+  #phaseBtn:active { transform: scale(0.95); }
+  #phasePopup {
+    position: absolute; top: 100%; right: 0; margin-top: 6px;
+    background: rgba(25,16,10,0.92); border: 2px solid rgba(255,235,205,0.25);
+    border-radius: 10px; padding: 8px 14px; color: #fff; font-size: 14px;
+    white-space: nowrap; display: none; z-index: 30;
+  }
+  #phasePopup.show { display: block; }
+  #joystickZone { position: absolute; left: 0; bottom: 0; width: 40%; height: 50%; touch-action: none; z-index: 10; }
+  #joystickBase {
+    position: absolute; width: 80px; height: 80px; border-radius: 50%;
+    background: rgba(255,245,230,0.16); border: 2px solid rgba(255,245,230,0.42);
+    left: 30px; bottom: 30px; pointer-events: none;
+  }
+  #joystickKnob {
+    position: absolute; width: 34px; height: 34px; border-radius: 50%;
+    background: rgba(255,245,230,0.42); border: 2px solid rgba(255,245,230,0.65);
+    left: 21px; top: 21px; pointer-events: none;
+    transition: transform 0.05s linear;
+  }
+  #actionBtn {
+    position: absolute; right: 14px; bottom: 14px; display: none;
+    padding: 8px 12px; font-size: 12px; font-weight: 600; color: #fff;
+    background: rgba(76,175,80,.88); border: 1.5px solid #fff; border-radius: 10px;
+    cursor: pointer; z-index: 20; touch-action: manipulation; max-width: 200px;
+  }
+  #actionBtn:active { transform: scale(.95); }
+  #actionBtn2 {
+    position: absolute; right: 14px; bottom: 58px; display: none;
+    padding: 8px 12px; font-size: 12px; font-weight: 600; color: #fff;
+    background: rgba(33,150,243,.88); border: 1.5px solid #fff; border-radius: 10px;
+    cursor: pointer; z-index: 20; touch-action: manipulation; max-width: 200px;
+  }
+  #actionBtn2:active { transform: scale(.95); }
+  #foodMenu {
+    position: absolute; inset: 0; display: none; z-index: 130;
+    background: rgba(22,14,9,.9);
+    flex-direction: column; align-items: center; justify-content: flex-start;
+    padding: 16px; overflow-y: auto;
+  }
+  #foodMenu h2 { color: #fff; font-size: 20px; margin-bottom: 12px; }
+  .food-categories {
+    display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+    margin-bottom: 16px; max-width: 560px;
+  }
+  .food-cat-btn {
+    padding: 10px 16px; font-size: 14px; font-weight: 600; color: #fff;
+    background: #3a291e; border: 2px solid transparent; border-radius: 10px;
+    cursor: pointer; transition: .15s;
+  }
+  .food-cat-btn.active { background: #4CAF50; border-color: #fff; }
+  .food-cat-btn:active { transform: scale(.95); }
+  .food-items {
+    display: flex; gap: 14px; flex-wrap: wrap; justify-content: center;
+    max-width: 560px; min-height: 100px;
+  }
+  .food-item {
+    width: 96px; height: 104px; border-radius: 12px;
+    background: rgba(255,255,255,0.08); border: 2px solid transparent;
+    cursor: pointer; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 3px; transition: .15s;
+  }
+  .food-item:active { transform: scale(.93); }
+  .food-emoji { font-size: 34px; line-height: 1; }
+  .food-name { color: #fff; font-size: 11px; font-weight: 600; text-align: center; padding: 0 4px; }
+  .food-energy { color: #a5d6a7; font-size: 10px; font-weight: 700; }
+  #closeFoodBtn {
+    margin-top: 18px; padding: 10px 22px; font-size: 16px; font-weight: 600;
+    background: #e53935; color: #fff; border: none; border-radius: 10px; cursor: pointer;
+  }
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js" crossorigin="anonymous"></script>
+  <script src="client-online.js"></script>
