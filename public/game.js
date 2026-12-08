@@ -1127,6 +1127,8 @@ async function tryAutoLogin() {
 }
 
 tryAutoLogin();
+
+loginBtn.addEventListener('click', async () => {
   const nick = nickInput.value.trim();
   if (nick.length < 1) return;
   loginBtn.disabled = true;
