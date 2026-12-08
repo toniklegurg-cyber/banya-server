@@ -221,6 +221,7 @@ const state = {
   steamLevel: 0,
   steamThrowCount: 0,
   pendingRewards: [],
+  floatingTexts: [],
   joystick: { active: false, dx: 0, dy: 0, id: null, baseX: 0, baseY: 0 },
   eatingUntil: 0,
   interactTarget: null,
@@ -1658,10 +1659,12 @@ function updateGameTime(dt) {
     }
   }
 
-  for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
-    const ft = state.floatingTexts[i];
-    if (state.gameTime - ft.startedAt >= ft.duration) {
-      state.floatingTexts.splice(i, 1);
+  if (Array.isArray(state.floatingTexts)) {
+    for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = state.floatingTexts[i];
+      if (state.gameTime - ft.startedAt >= ft.duration) {
+        state.floatingTexts.splice(i, 1);
+      }
     }
   }
 }
@@ -3959,6 +3962,7 @@ function drawSpeechBubbles() {
 }
 
 function drawFloatingTexts() {
+  if (!Array.isArray(state.floatingTexts)) state.floatingTexts = [];
   const now = state.gameTime;
   for (const ft of state.floatingTexts) {
     if (ft.room !== state.room) continue;
