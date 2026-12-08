@@ -218,6 +218,7 @@ const state = {
     strokeStartedAt: 0,
     zoneCirclesScreen: []
   },
+  steamLevel: 0,
   pendingRewards: [],
   floatingTexts: [],
   joystick: { active: false, dx: 0, dy: 0, id: null, baseX: 0, baseY: 0 },
@@ -607,9 +608,9 @@ function renderShopCategory(cat) {
   shopGrid.innerHTML = '';
   if (cat === 'stars') {
     const starPackages = [
-      { id: 'stars_coins_30', name: '30 игровых монет', sub: 'Пакет монет (+30 монет)', priceStars: 10, coins: 30, isCoinPack: true },
-      { id: 'stars_coins_70', name: '70 игровых монет', sub: 'Пакет монет (+70 монет)', priceStars: 20, coins: 70, isCoinPack: true },
-      { id: 'stars_coins_150', name: '150 игровых монет', sub: 'Пакет монет (+150 монет)', priceStars: 30, coins: 150, isCoinPack: true }
+      { id: 'stars_coins_30', name: '$30', sub: 'Пакет валюты ($30)', priceStars: 10, coins: 30, isCoinPack: true },
+      { id: 'stars_coins_70', name: '$70', sub: 'Пакет валюты ($70)', priceStars: 20, coins: 70, isCoinPack: true },
+      { id: 'stars_coins_150', name: '$150', sub: 'Пакет валюты ($150)', priceStars: 30, coins: 150, isCoinPack: true }
     ];
 
     const starItems = [
@@ -1669,8 +1670,8 @@ function schedulePhaseGuests(phase) {
 
 // ====== ИМЕНА ГОСТЕЙ (заканчиваются на #, короче ника игрока) ======
 const BASE_GUEST_NAMES = [
-  'Иван', 'Пётр', 'Сергей', 'Артём', 'Максим', 'Олег', 'Денис', 'Роман',
-  'Анна', 'Мария', 'Елена', 'Ольга', 'Дарья', 'Алина', 'София', 'Вика'
+  'Иван #', 'Пётр #', 'Сергей #', 'Артём #', 'Максим #', 'Олег #', 'Денис #', 'Роман #',
+  'Анна #', 'Мария #', 'Елена #', 'Ольга #', 'Дарья #', 'Алина #', 'София #', 'Вика #'
 ];
 
 function generateUniqueGuestName() {
@@ -1679,18 +1680,15 @@ function generateUniqueGuestName() {
   const used = new Set(state.guests.map(g => g.name));
 
   for (let attempt = 0; attempt < 60; attempt++) {
-    const rawBase = randomFrom(BASE_GUEST_NAMES);
+    const rawBase = randomFrom(BASE_GUEST_NAMES).replace(' #', '');
     const num = 1 + Math.floor(Math.random() * 99);
-    const suffix = `${num}#`;
+    const suffix = ` ${num}#`;
     const availForBase = Math.max(1, maxLen - suffix.length);
     const shortBase = rawBase.slice(0, availForBase);
     let candidate = `${shortBase}${suffix}`;
-    if (candidate.length >= playerNick.length && playerNick.length > 1) {
-      candidate = `${shortBase.slice(0, Math.max(1, playerNick.length - 1 - suffix.length))}${suffix}`;
-    }
     if (!used.has(candidate)) return candidate;
   }
-  return `Г${state.guestIdCounter}#`.slice(0, Math.max(2, maxLen));
+  return `Гот${1 + Math.floor(Math.random()*99)}#`;
 }
 
 // ====== ГОСТИ (мужчины, девушки в купальниках, пары) ======
@@ -2828,6 +2826,23 @@ function handleInteract(target, buttonKind) {
   const p = state.player;
   const now = state.gameTime;
 
+  if (target.type === 'stove') {
+    if (state.energy < 2) {
+      sayPlayer('Устал! Нужно перекусить или отдохнуть.', 2000);
+      return;
+    }
+    state.energy = Math.max(0, state.energy - 2);
+    state.steamLevel = Math.min(100, state.steamLevel + 25);
+    updateUI();
+    sayPlayer('Поддал парку! Пш-ш-ш!', 2400);
+    const room = ROOMS['steam'];
+    if (room && room.stove) {
+      addFloatingText('steam', room.stove.x + room.stove.w / 2, room.stove.y - 15, '+25 Пар 💨', '#ffffff');
+    }
+    updateActionButton();
+    return;
+  }
+
   if (target.type === 'exitShowerActivity') {
     const obj = p.activeShowerZone || p.activeToilet;
     if (obj && obj.occupiedBy === 'player') obj.occupiedBy = null;
@@ -3200,6 +3215,9 @@ function updateActionButton() {
   } else if (target.type === 'trashBin') {
     actionBtn.style.display = 'block';
     actionBtn.textContent = 'Выкинуть веники 🗑️';
+  } else if (target.type === 'stove') {
+    actionBtn.style.display = 'block';
+    actionBtn.textContent = 'Добавить парку';
   } else if (target.type === 'faucet') {
     actionBtn.style.display = 'block';
     actionBtn.textContent = target.label;
@@ -3299,12 +3317,9 @@ function findInteractTarget() {
     }
   }
 
-  if (state.room === 'steam' && room.faucet && isClose(p, room.faucet, TOUCH_RADIUS + 8)) {
-    if (state.faucet.state === 'empty' && p.broomState === 'dry') {
-      return { type: 'faucet', label: 'Запарить веник' };
-    }
-    if (state.faucet.state === 'ready' && p.broomState === 'none') {
-      return { type: 'faucet', label: 'Взять веники' };
+  if (state.room === 'steam' && room.stove && isClose(p, room.stove, TOUCH_RADIUS + 12)) {
+    if (state.steamLevel < 100) {
+      return { type: 'stove', label: 'Добавить парку' };
     }
   }
 
@@ -3440,6 +3455,17 @@ function update(dt) {
     }
   }
 
+  if (state.room === 'steam') {
+    state.steamLevel = Math.max(0, state.steamLevel - 1.5 * dt);
+    if (state.energy > 0 && state.steamLevel > 0) {
+      const extraDrain = (state.steamLevel / 100) * 0.8 * dt;
+      state.energy = Math.max(0, state.energy - extraDrain);
+      updateUI();
+    }
+  } else {
+    state.steamLevel = Math.max(0, state.steamLevel - 1.5 * dt);
+  }
+
   if (state.room === 'steam' && state.energy > 0) {
     state.energy = Math.max(0, state.energy - STEAM_ENERGY_DRAIN_PER_SEC * dt);
     updateUI();
@@ -3570,6 +3596,14 @@ function drawFog() {
     grd.addColorStop(0, `rgba(255,250,240,${p.a})`); grd.addColorStop(1, 'rgba(255,250,240,0)');
     ctx.fillStyle = grd;
     ctx.beginPath(); ctx.arc(s.x, s.y, p.r * scale, 0, Math.PI * 2); ctx.fill();
+  }
+  if (state.steamLevel > 0) {
+    const alpha = (state.steamLevel / 100) * 0.45;
+    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+    const room = ROOMS.steam;
+    const s1 = worldToScreen(0, 0);
+    const s2 = worldToScreen(room.w, room.h);
+    ctx.fillRect(s1.x, s1.y, s2.x - s1.x, s2.y - s1.y);
   }
   ctx.restore();
 }

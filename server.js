@@ -198,6 +198,58 @@ const SERVER_PHASE_DURATION = 600000;
 let serverGuests = [];
 let serverGuestIdCounter = 1;
 
+// Авторитетный спавн и тиковый симулятор ботов на сервере для полной синхронизации
+const GUEST_PEAK = 30;
+const BASE_GUEST_NAMES = [
+  'Иван #', 'Пётр #', 'Сергей #', 'Артём #', 'Максим #', 'Олег #', 'Денис #', 'Роман #',
+  'Анна #', 'Мария #', 'Елена #', 'Ольга #', 'Дарья #', 'Алина #', 'София #', 'Вика #'
+];
+
+function generateServerGuestName() {
+  const base = BASE_GUEST_NAMES[Math.floor(Math.random() * BASE_GUEST_NAMES.length)];
+  const num = 1 + Math.floor(Math.random() * 99);
+  return `${base.replace(' #', '')} ${num} #`;
+}
+
+function serverSpawnGuest() {
+  if (serverGuests.length >= GUEST_PEAK) return;
+  const gender = Math.random() < 0.48 ? 'female' : 'male';
+  const g = {
+    id: serverGuestIdCounter++,
+    name: generateServerGuestName(),
+    gender,
+    x: 330 + (Math.random() - 0.5) * 30,
+    y: 35,
+    dir: Math.PI / 2,
+    room: 'guests',
+    action: 'entering',
+    clothed: true,
+    busyBy: null,
+    assignedSeatId: null,
+    steamSpotIdx: null
+  };
+  serverGuests.push(g);
+  io.emit('guestsSync', serverGuests);
+}
+
+// Периодический спавн и обновление ботов на сервере каждые 1000мс
+setInterval(() => {
+  serverGameTime += 1000;
+  if (serverGuests.length < 12 && Math.random() < 0.6) {
+    serverSpawnGuest();
+  }
+  // Небольшое случайное движение/обновление позиций гостей на сервере чтобы у всех были идентичные данные
+  serverGuests.forEach(g => {
+    if (g.action === 'entering' && g.y < 200) {
+      g.y += 2;
+    } else if (g.action === 'entering') {
+      g.action = 'sitting_eating';
+    }
+  });
+  io.emit('guestsSync', serverGuests);
+}, 1000);
+
+
 
 function formatPublicPlayer(p) {
   return {
