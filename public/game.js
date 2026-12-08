@@ -1237,8 +1237,10 @@ loginBtn.addEventListener('click', async () => {
           if (serverPlayer && serverPlayer.id) {
             try { localStorage.setItem('banya_player_id', serverPlayer.id); } catch (e) {}
           }
-          if (respData.guests && Array.isArray(respData.guests) && respData.guests.length > 0) {
+      if (respData.guests && Array.isArray(respData.guests) && respData.guests.length > 0) {
             state.guests = respData.guests;
+          } else {
+            state.guests = state.guests || [];
           }
           if (respData.gameTime !== undefined) state.gameTime = respData.gameTime;
           if (respData.phaseIndex !== undefined) {
@@ -1937,7 +1939,7 @@ function updateGuests(dt) {
     spawnGuest();
   }
 
-  for (let i = state.guests.length - 1; i >= 0; i--) {
+  for (let i = (state.guests ? state.guests.length : 0) - 1; i >= 0; i--) {
     const g = state.guests[i];
 
     if (window.BanyaOnline && !window.BanyaOnline.offline && window.BanyaOnline.ready && typeof window.BanyaOnline.updateGuest === 'function') {
@@ -4776,7 +4778,7 @@ function drawCurrentRoom() {
 }
 
 function drawGuestsInRoom(roomName) {
-  if (!Array.isArray(state.guests)) return;
+  if (!state.guests || !Array.isArray(state.guests)) return;
   for (const g of state.guests) {
     if (!g || g.room !== roomName || g.x === undefined || g.y === undefined || isNaN(g.x) || isNaN(g.y)) continue;
     drawGuest(g);
@@ -5895,13 +5897,19 @@ function loop(now) {
     }
   } catch (err) {
     console.error('[Game Loop Error]:', err);
+    const stackLines = err && err.stack ? err.stack.split('\n').slice(0, 3).join('\n') : '';
     if (typeof ctx !== 'undefined' && ctx) {
       ctx.save();
       ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
       ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 16px sans-serif';
-      ctx.fillText('Game Error: ' + (err.message || err), 20, 60);
+      ctx.fillText('Game Error: ' + (err.message || err), 20, 50);
+      ctx.font = '12px monospace';
+      const lines = stackLines.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        ctx.fillText(lines[i], 20, 80 + i * 20);
+      }
       ctx.restore();
     }
   }
