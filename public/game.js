@@ -257,7 +257,37 @@ const hatGrid = $('hatGrid');
 const wardrobeScreen = $('wardrobeScreen');
 const shopScreen = $('shopScreen');
 const shopBackBtn = $('shopBackBtn');
-const shopMoneyText = $('shopMoneyText');
+const shopBuyNicknameBtn = $('shopBuyNicknameBtn');
+
+function updateShopNicknameBtn() {
+  if (shopBuyNicknameBtn) {
+    if (state.money >= 50) {
+      shopBuyNicknameBtn.disabled = false;
+    } else {
+      shopBuyNicknameBtn.disabled = true;
+    }
+  }
+}
+
+if (shopBuyNicknameBtn) {
+  shopBuyNicknameBtn.onclick = () => {
+    if (state.money < 50) return;
+    const newNick = prompt('Введите новый ник (1-12 символов):', state.nickname || '');
+    if (!newNick) return;
+    const trimmed = newNick.trim();
+    if (trimmed.length < 1 || trimmed.length > 12) {
+      alert('Ник должен быть от 1 до 12 символов!');
+      return;
+    }
+    state.money -= 50;
+    state.nickname = trimmed;
+    try { localStorage.setItem('banya_nickname', trimmed); } catch (e) {}
+    updateUI();
+    updateShopNicknameBtn();
+    syncCurrentProfileToServer();
+    sayPlayer(`Мой новый ник: ${trimmed}!`, 3000);
+  };
+}
 const shopGrid = $('shopGrid');
 const gameScreen = $('gameScreen');
 const canvas = $('canvas');
@@ -538,7 +568,9 @@ function updateUI() {
   energyFill.style.width = state.energy + '%';
   energyPercent.textContent = Math.round(state.energy) + '%';
   moneyText.textContent = state.money;
-  if (shopMoneyText) shopMoneyText.textContent = state.money;
+  const shopMoneyEl = $('shopMoneyText');
+  if (shopMoneyEl) shopMoneyEl.textContent = state.money;
+  updateShopNicknameBtn();
 }
 function updatePhaseUI() {
   phaseBtn.childNodes[0].nodeValue = PHASE_EMOJI[state.phase];
@@ -975,6 +1007,7 @@ function syncCurrentProfileToServer() {
     action: state.player.action,
     money: state.money,
     energy: state.energy,
+    nickname: state.nickname,
     shirt_color: state.shirtColor,
     shirt_style: state.shirtStyle,
     shorts_color: state.shortsColor,
@@ -992,7 +1025,108 @@ function syncCurrentProfileToServer() {
   });
 }
 
-loginBtn.addEventListener('click', async () => {
+const offlineLoginBtn = $('offlineLoginBtn');
+if (offlineLoginBtn) {
+  offlineLoginBtn.onclick = () => {
+    const nick = nickInput.value.trim() || 'Гость';
+    state.nickname = nick;
+    try {
+      localStorage.setItem('banya_nickname', nick);
+    } catch (e) {}
+
+    // Load local save if any
+    try {
+      const savedSave = localStorage.getItem('banya_offline_save');
+      if (savedSave) {
+        const parsed = JSON.parse(savedSave);
+        if (parsed.money !== undefined) state.money = parsed.money;
+        if (parsed.energy !== undefined) state.energy = parsed.energy;
+        if (parsed.shirtColor) state.shirtColor = parsed.shirtColor;
+        if (parsed.shirtStyle) state.shirtStyle = parsed.shirtStyle;
+        if (parsed.shortsColor) state.shortsColor = parsed.shortsColor;
+        if (parsed.shortsStyle) state.shortsStyle = parsed.shortsStyle;
+        if (parsed.hatColor) state.hatColor = parsed.hatColor;
+        if (parsed.hatStyle) state.hatStyle = parsed.hatStyle;
+        if (parsed.shoesColor) state.shoesColor = parsed.shoesColor;
+        if (parsed.shoesStyle) state.shoesStyle = parsed.shoesStyle;
+        if (parsed.glovesColor) state.glovesColor = parsed.glovesColor;
+        if (parsed.glovesStyle) state.glovesStyle = parsed.glovesStyle;
+        if (parsed.hairId) state.hairId = parsed.hairId;
+        if (parsed.glassesColor) state.glassesColor = parsed.glassesColor;
+        if (parsed.purchasedIds && Array.isArray(parsed.purchasedIds)) {
+          state.purchasedIds = new Set(parsed.purchasedIds);
+        }
+      }
+    } catch (e) {}
+
+    if (window.BanyaOnline && window.BanyaOnline.connect) {
+      // Keep trying in background without forcing reset
+      window.BanyaOnline.connect();
+    }
+
+    state.screen = 'hat';
+    loginScreen.style.display = 'none';
+    hatScreen.style.display = 'flex';
+    hatGrid.innerHTML = '';
+    START_HAT_COLORS.forEach(item => {
+      const el = document.createElement('div');
+      el.className = 'hatOption' + (item.color === state.hatColor ? ' selected' : '');
+      el.innerHTML = getSvgIcon('hats', item.color);
+      el.addEventListener('click', () => {
+        state.hatColor = item.color;
+        state.bathHatColor = item.color;
+        state.hatStyle = 'classic';
+        document.querySelectorAll('.hatOption').forEach(x => x.classList.remove('selected'));
+        el.classList.add('selected');
+        setTimeout(startGame, 250);
+      });
+      hatGrid.appendChild(el);
+    });
+  };
+}
+
+// Auto-login check
+async function tryAutoLogin() {
+  const checkId = tgUserId || localStorage.getItem('banya_player_id');
+  if (!checkId) return;
+
+  if (window.BanyaOnline && window.BanyaOnline.connect) {
+    window.BanyaOnline.connect();
+  }
+
+  // Wait a bit for socket connection or try checkPlayer
+  let attempts = 0;
+  const interval = setInterval(async () => {
+    attempts++;
+    if (window.BanyaOnline && window.BanyaOnline.checkPlayer) {
+      clearInterval(interval);
+      window.BanyaOnline.checkPlayer(checkId, (existingPlayer) => {
+        if (existingPlayer) {
+          // Auto login success!
+          state.nickname = existingPlayer.nickname || 'Игрок';
+          try { localStorage.setItem('banya_nickname', state.nickname); } catch(e){}
+          try { localStorage.setItem('banya_player_id', existingPlayer.id); } catch(e){}
+
+          // Perform full join to get live session
+          window.BanyaOnline.login(state.nickname, existingPlayer.id, (respData) => {
+            const serverPlayer = respData.player || respData;
+            if (respData.guests && Array.isArray(respData.guests)) state.guests = respData.guests;
+            if (respData.gameTime !== undefined) state.gameTime = respData.gameTime;
+            if (respData.phaseIndex !== undefined) {
+              state.phaseIndex = respData.phaseIndex;
+              state.phase = PHASES[state.phaseIndex];
+              updatePhaseUI();
+            }
+            startGame();
+          }, () => {});
+        }
+      });
+    }
+    if (attempts > 20) clearInterval(interval);
+  }, 300);
+}
+
+tryAutoLogin();
   const nick = nickInput.value.trim();
   if (nick.length < 1) return;
   loginBtn.disabled = true;

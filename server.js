@@ -4,6 +4,7 @@ const { Server } = require('socket.io');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
+const { Pool } = require('pg');
 
 const app = express();
 app.use(cors());
@@ -15,10 +16,37 @@ const io = new Server(server, {
   transports: ['websocket', 'polling']
 });
 
+const players = {}; // Active connected players state in memory
+
+let pgPool = null;
+if (process.env.DATABASE_URL) {
+  console.log('[DB] DATABASE_URL specified. Initializing PostgreSQL pool...');
+  pgPool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: { rejectUnauthorized: false }
+  });
+  
+  // Init table asynchronously
+  pgPool.query(`
+    CREATE TABLE IF NOT EXISTS players (
+      id TEXT PRIMARY KEY,
+      tg_id TEXT,
+      nickname TEXT,
+      data JSONB,
+      last_seen TIMESTAMP
+    );
+  `).then(() => {
+    console.log('[DB] PostgreSQL players table initialized.');
+  }).catch(err => {
+    console.error('[DB] PostgreSQL init table error:', err);
+  });
+}
+
 const DB_FILE = process.env.DB_PATH || path.join(__dirname, 'players.json');
 let playersDb = [];
 
 function loadDb() {
+  if (pgPool) return; // Using PostgreSQL
   try {
     if (fs.existsSync(DB_FILE)) {
       const data = fs.readFileSync(DB_FILE, 'utf8');
@@ -28,59 +56,136 @@ function loadDb() {
       saveDb();
     }
   } catch (e) {
-    console.error('[DB] Error loading:', e);
+    console.error('[DB] Error loading players.json:', e);
     playersDb = [];
   }
 }
 
 function saveDb() {
+  if (pgPool) return; // Using PostgreSQL
   try {
     fs.writeFileSync(DB_FILE, JSON.stringify(playersDb, null, 2));
   } catch (e) {
-    console.error('[DB] Error saving:', e);
+    console.error('[DB] Error saving players.json:', e);
   }
 }
 
-function findPlayerById(id) {
+async function findPlayerById(id) {
   if (!id) return null;
   const strId = String(id);
-  return playersDb.find(p => String(p.tgId) === strId || String(p.id) === strId);
+  if (pgPool) {
+    try {
+      const res = await pgPool.query('SELECT * FROM players WHERE id = $1 OR tg_id = $1 LIMIT 1', [strId]);
+      if (res.rows.length > 0) {
+        const row = res.rows[0];
+        return {
+          id: row.id,
+          tgId: row.tg_id,
+          nickname: row.nickname,
+          last_seen: row.last_seen,
+          ...row.data
+        };
+      }
+      return null;
+    } catch (err) {
+      console.error('[DB] pg findPlayerById error:', err);
+      return null;
+    }
+  } else {
+    return playersDb.find(p => String(p.tgId) === strId || String(p.id) === strId) || null;
+  }
 }
 
-function findPlayerByNick(nickname) {
+async function findPlayerByNick(nickname) {
   if (!nickname) return null;
-  return playersDb.find(p => p.nickname === nickname);
+  if (pgPool) {
+    try {
+      const res = await pgPool.query('SELECT * FROM players WHERE nickname = $1 LIMIT 1', [nickname]);
+      if (res.rows.length > 0) {
+        const row = res.rows[0];
+        return {
+          id: row.id,
+          tgId: row.tg_id,
+          nickname: row.nickname,
+          last_seen: row.last_seen,
+          ...row.data
+        };
+      }
+      return null;
+    } catch (err) {
+      console.error('[DB] pg findPlayerByNick error:', err);
+      return null;
+    }
+  } else {
+    return playersDb.find(p => p.nickname === nickname) || null;
+  }
 }
 
-function createPlayer(nickname, tgId = null) {
+async function createPlayer(nickname, tgId = null) {
   const strTgId = tgId ? String(tgId) : null;
   const player = {
     id: strTgId || (Date.now() + Math.random()).toString(),
     tgId: strTgId,
     nickname,
     x: 400, y: 300, dir: 0, action: 'idle',
+    room: 'lobby',
     money: 10, energy: 100,
     shirt_color: '#4CAF50', shirt_style: 'classic',
     shorts_color: '#ffffff', shorts_style: 'classic',
     hat_color: '#ffffff', hat_style: 'classic',
-    shoes_color: '#ffffff', shoes_style: 'classic',
+    shoes_color: 'none', shoes_style: 'classic',
     gloves_color: 'none', gloves_style: 'classic',
-    hair_style: 'none', glasses_style: 'classic',
+    hair_style: 'none', glasses_style: 'none',
     broom_state: 'none',
     purchased_ids: [],
     last_seen: new Date().toISOString()
   };
-  playersDb.push(player);
-  saveDb();
+
+  if (pgPool) {
+    const { id, tgId: tId, nickname: nick, last_seen, ...dataProps } = player;
+    try {
+      await pgPool.query(
+        `INSERT INTO players (id, tg_id, nickname, data, last_seen)
+         VALUES ($1, $2, $3, $4, NOW())
+         ON CONFLICT (id) DO UPDATE SET tg_id = EXCLUDED.tg_id, nickname = EXCLUDED.nickname, data = EXCLUDED.data, last_seen = NOW()`,
+        [id, tId, nick, JSON.stringify(dataProps)]
+      );
+    } catch (err) {
+      console.error('[DB] pg createPlayer error:', err);
+    }
+  } else {
+    playersDb.push(player);
+    saveDb();
+  }
   return player;
 }
 
-function updatePlayerInDb(id, data) {
+async function updatePlayerInDb(id, data) {
   const strId = String(id);
-  const idx = playersDb.findIndex(p => String(p.id) === strId || (p.tgId && String(p.tgId) === strId));
-  if (idx === -1) return;
-  playersDb[idx] = { ...playersDb[idx], ...data, last_seen: new Date().toISOString() };
-  saveDb();
+  if (pgPool) {
+    try {
+      const existing = await findPlayerById(strId);
+      if (!existing) return;
+      const updated = { ...existing, ...data };
+      const newTgId = updated.tgId || existing.tgId || null;
+      const newNick = updated.nickname || existing.nickname || '';
+      const pId = existing.id;
+      
+      const { id: _ignoreId, tgId: _ignoreTg, nickname: _ignoreNick, last_seen: _ignoreLs, ...dataProps } = updated;
+      
+      await pgPool.query(
+        `UPDATE players SET tg_id = $1, nickname = $2, data = $3, last_seen = NOW() WHERE id = $4`,
+        [newTgId, newNick, JSON.stringify(dataProps), pId]
+      );
+    } catch (err) {
+      console.error('[DB] pg updatePlayerInDb error:', err);
+    }
+  } else {
+    const idx = playersDb.findIndex(p => String(p.id) === strId || (p.tgId && String(p.tgId) === strId));
+    if (idx === -1) return;
+    playersDb[idx] = { ...playersDb[idx], ...data, last_seen: new Date().toISOString() };
+    saveDb();
+  }
 }
 
 loadDb();
@@ -113,21 +218,31 @@ io.on('connection', (socket) => {
   console.log('[CONNECT]', socket.id);
   let myPlayerId = null;
 
-  socket.on('join', (data, cb) => {
+  socket.on('checkPlayer', async (data, cb) => {
+    const { id } = data || {};
+    if (!id) return cb && cb({ ok: false, exists: false });
+    const row = await findPlayerById(id);
+    if (row) {
+      cb && cb({ ok: true, exists: true, player: row });
+    } else {
+      cb && cb({ ok: true, exists: false });
+    }
+  });
+  socket.on('join', async (data, cb) => {
     const { nickname, id, room } = data || {};
     let row = null;
 
     if (id) {
-      row = findPlayerById(id);
+      row = await findPlayerById(id);
     }
 
     if (!row && nickname) {
-      row = findPlayerByNick(nickname.trim());
+      row = await findPlayerByNick(nickname.trim());
     }
 
     if (!row) {
       if (!nickname) return cb && cb({ ok: false, error: 'Нужен ник' });
-      row = createPlayer(nickname.trim(), id);
+      row = await createPlayer(nickname.trim(), id);
     } else {
       const updates = {};
       if (id && !row.tgId) {
@@ -139,12 +254,12 @@ io.on('connection', (socket) => {
         updates.nickname = row.nickname;
       }
       if (Object.keys(updates).length > 0) {
-        updatePlayerInDb(row.id, updates);
+        await updatePlayerInDb(row.id, updates);
       }
     }
 
     myPlayerId = row.id;
-    players[socket.id] = { ...row, room: room || data.room || 'lobby' };
+    players[socket.id] = { ...row, room: room || (data && data.room) || 'lobby' };
 
     cb && cb({ 
       ok: true, 
@@ -229,7 +344,7 @@ io.on('connection', (socket) => {
     if (!myPlayerId || !players[socket.id]) return;
     const p = players[socket.id];
     const fields = [
-      'x', 'y', 'dir', 'action', 'money', 'energy',
+      'x', 'y', 'dir', 'action', 'money', 'energy', 'nickname',
       'shirt_color', 'shirt_style', 'shorts_color', 'shorts_style',
       'hat_color', 'hat_style', 'shoes_color', 'shoes_style',
       'gloves_color', 'gloves_style', 'hair_style', 'glasses_style',

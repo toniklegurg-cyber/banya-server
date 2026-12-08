@@ -19,6 +19,7 @@
     <h1>Чтобы войти в игру, придумайте ник</h1>
     <input id="nickInput" type="text" maxlength="12" placeholder="Ваш ник (1–12 символов)">
     <button id="loginBtn" disabled>Войти</button>
+    <button id="offlineLoginBtn" class="hidden">Войти оффлайн</button>
   </div>
   <div id="hatScreen">
     <h2>Выберите банную шапку</h2>
@@ -53,6 +54,13 @@
       <button class="back-btn" id="shopBackBtn">← Назад</button>
       <h2>Банный магазин</h2>
       <div class="shop-balance">$ <span id="shopMoneyText">10</span></div>
+    </div>
+    <div class="shop-service-card" id="shopNicknameServiceCard">
+      <div class="shop-service-info">
+        <div class="shop-service-title">✏️ Смена ника</div>
+        <div class="shop-service-sub">Изменить свой ник над головой (50 монет)</div>
+      </div>
+      <button id="shopBuyNicknameBtn" class="shop-service-btn">Сменить за $50</button>
     </div>
     <div class="shop-cats" id="shopCategories">
       <button class="shop-cat-btn active" data-cat="shirts">Футболки</button>
