@@ -60,9 +60,14 @@ function createPlayer(nickname, tgId = null) {
     nickname,
     x: 400, y: 300, dir: 0, action: 'idle',
     money: 10, energy: 100,
-    shirt_color: '#4CAF50', shorts_color: '#ffffff',
-    hat_color: '#ffffff', shoes_color: '#ffffff',
-    gloves_color: 'none', hair_style: 'none', glasses_style: 'none',
+    shirt_color: '#4CAF50', shirt_style: 'classic',
+    shorts_color: '#ffffff', shorts_style: 'classic',
+    hat_color: '#ffffff', hat_style: 'classic',
+    shoes_color: '#ffffff', shoes_style: 'classic',
+    gloves_color: 'none', gloves_style: 'classic',
+    hair_style: 'none', glasses_style: 'classic',
+    broom_state: 'none',
+    purchased_ids: [],
     last_seen: new Date().toISOString()
   };
   playersDb.push(player);
@@ -80,16 +85,27 @@ function updatePlayerInDb(id, data) {
 
 loadDb();
 
-const players = {};
+// Глобальное состояние сервера для ботов (guests) и времени суток
+let serverGameTime = 0;
+let serverPhaseIndex = 0;
+const SERVER_PHASES = ['morning', 'day', 'evening'];
+const SERVER_PHASE_DURATION = 600000;
+let serverGuests = [];
+let serverGuestIdCounter = 1;
+
 
 function formatPublicPlayer(p) {
   return {
     id: p.id, nickname: p.nickname, x: p.x, y: p.y, dir: p.dir, action: p.action,
     room: p.room || 'lobby',
-    shirt_color: p.shirt_color, shorts_color: p.shorts_color,
-    hat_color: p.hat_color, shoes_color: p.shoes_color,
-    gloves_color: p.gloves_color, hair_style: p.hair_style,
-    glasses_style: p.glasses_style, money: p.money, energy: p.energy
+    shirt_color: p.shirt_color, shirt_style: p.shirt_style || 'classic',
+    shorts_color: p.shorts_color, shorts_style: p.shorts_style || 'classic',
+    hat_color: p.hat_color, hat_style: p.hat_style || 'classic',
+    shoes_color: p.shoes_color, shoes_style: p.shoes_style || 'classic',
+    gloves_color: p.gloves_color, gloves_style: p.gloves_style || 'classic',
+    hair_style: p.hair_style, glasses_style: p.glasses_style,
+    broom_state: p.broom_state || 'none',
+    money: p.money, energy: p.energy
   };
 }
 
@@ -130,7 +146,14 @@ io.on('connection', (socket) => {
     myPlayerId = row.id;
     players[socket.id] = { ...row, room: room || data.room || 'lobby' };
 
-    cb && cb({ ok: true, playerId: row.id, player: players[socket.id] });
+    cb && cb({ 
+      ok: true, 
+      playerId: row.id, 
+      player: players[socket.id],
+      guests: serverGuests,
+      gameTime: serverGameTime,
+      phaseIndex: serverPhaseIndex
+    });
 
     socket.broadcast.emit('playerJoined', formatPublicPlayer(players[socket.id]));
 
@@ -145,11 +168,38 @@ io.on('connection', (socket) => {
     if (!myPlayerId || !players[socket.id]) return;
     const p = players[socket.id];
     p.x = data.x; p.y = data.y; p.dir = data.dir || 0; p.action = data.action || 'idle';
+    if (data.shirt_color !== undefined) p.shirt_color = data.shirt_color;
+    if (data.shirt_style !== undefined) p.shirt_style = data.shirt_style;
+    if (data.shorts_color !== undefined) p.shorts_color = data.shorts_color;
+    if (data.shorts_style !== undefined) p.shorts_style = data.shorts_style;
+    if (data.hat_color !== undefined) p.hat_color = data.hat_color;
+    if (data.hat_style !== undefined) p.hat_style = data.hat_style;
+    if (data.shoes_color !== undefined) p.shoes_color = data.shoes_color;
+    if (data.shoes_style !== undefined) p.shoes_style = data.shoes_style;
+    if (data.gloves_color !== undefined) p.gloves_color = data.gloves_color;
+    if (data.gloves_style !== undefined) p.gloves_style = data.gloves_style;
+    if (data.hair_style !== undefined) p.hair_style = data.hair_style;
+    if (data.glasses_style !== undefined) p.glasses_style = data.glasses_style;
+    if (data.broom_state !== undefined) p.broom_state = data.broom_state;
+    if (data.money !== undefined) p.money = data.money;
+    if (data.energy !== undefined) p.energy = data.energy;
+
+    const movePayload = {
+      id: myPlayerId, x: p.x, y: p.y, dir: p.dir, action: p.action, room: p.room,
+      shirt_color: p.shirt_color, shirt_style: p.shirt_style,
+      shorts_color: p.shorts_color, shorts_style: p.shorts_style,
+      hat_color: p.hat_color, hat_style: p.hat_style,
+      shoes_color: p.shoes_color, shoes_style: p.shoes_style,
+      gloves_color: p.gloves_color, gloves_style: p.gloves_style,
+      hair_style: p.hair_style, glasses_style: p.glasses_style,
+      broom_state: p.broom_state, money: p.money, energy: p.energy
+    };
+
     if (data.room && data.room !== p.room) {
       p.room = data.room;
-      socket.broadcast.emit('playerRoomChanged', { id: myPlayerId, room: p.room, x: p.x, y: p.y, dir: p.dir, action: p.action });
+      socket.broadcast.emit('playerRoomChanged', movePayload);
     } else {
-      socket.broadcast.emit('playerMoved', { id: myPlayerId, x: p.x, y: p.y, dir: p.dir, action: p.action, room: p.room });
+      socket.broadcast.emit('playerMoved', movePayload);
     }
   });
 
@@ -162,8 +212,38 @@ io.on('connection', (socket) => {
       if (data.y !== undefined) p.y = data.y;
       if (data.dir !== undefined) p.dir = data.dir;
       if (data.action !== undefined) p.action = data.action;
-      socket.broadcast.emit('playerRoomChanged', { id: myPlayerId, room: p.room, x: p.x, y: p.y, dir: p.dir, action: p.action });
+      socket.broadcast.emit('playerRoomChanged', {
+        id: myPlayerId, room: p.room, x: p.x, y: p.y, dir: p.dir, action: p.action,
+        shirt_color: p.shirt_color, shirt_style: p.shirt_style,
+        shorts_color: p.shorts_color, shorts_style: p.shorts_style,
+        hat_color: p.hat_color, hat_style: p.hat_style,
+        shoes_color: p.shoes_color, shoes_style: p.shoes_style,
+        gloves_color: p.gloves_color, gloves_style: p.gloves_style,
+        hair_style: p.hair_style, glasses_style: p.glasses_style,
+        broom_state: p.broom_state
+      });
     }
+  });
+
+  socket.on('profileUpdated', (data) => {
+    if (!myPlayerId || !players[socket.id]) return;
+    const p = players[socket.id];
+    const fields = [
+      'x', 'y', 'dir', 'action', 'money', 'energy',
+      'shirt_color', 'shirt_style', 'shorts_color', 'shorts_style',
+      'hat_color', 'hat_style', 'shoes_color', 'shoes_style',
+      'gloves_color', 'gloves_style', 'hair_style', 'glasses_style',
+      'broom_state', 'purchased_ids'
+    ];
+    const upd = {};
+    fields.forEach(f => {
+      if (data[f] !== undefined) {
+        p[f] = data[f];
+        upd[f] = data[f];
+      }
+    });
+    updatePlayerInDb(myPlayerId, upd);
+    socket.broadcast.emit('playerProfileUpdated', formatPublicPlayer(p));
   });
 
   socket.on('save', (data) => {
@@ -172,8 +252,10 @@ io.on('connection', (socket) => {
     const upd = {};
     const fields = [
       'x', 'y', 'dir', 'action', 'money', 'energy',
-      'shirt_color', 'shorts_color', 'hat_color', 'shoes_color',
-      'gloves_color', 'hair_style', 'glasses_style'
+      'shirt_color', 'shirt_style', 'shorts_color', 'shorts_style',
+      'hat_color', 'hat_style', 'shoes_color', 'shoes_style',
+      'gloves_color', 'gloves_style', 'hair_style', 'glasses_style',
+      'broom_state', 'purchased_ids'
     ];
     fields.forEach(f => {
       if (data[f] !== undefined) {
@@ -184,16 +266,62 @@ io.on('connection', (socket) => {
     updatePlayerInDb(myPlayerId, upd);
   });
 
+  socket.on('guestAction', (data) => {
+    if (!myPlayerId || !players[socket.id]) return;
+    const { guestId, action, busyBy, x, y, room, dir, targetSeatId, steamSpotIdx } = data || {};
+    const g = serverGuests.find(x => x.id === guestId);
+    if (!g) return;
+    
+    if (busyBy !== undefined) g.busyBy = busyBy;
+    if (action !== undefined) g.action = action;
+    if (x !== undefined) g.x = x;
+    if (y !== undefined) g.y = y;
+    if (room !== undefined) g.room = room;
+    if (dir !== undefined) g.dir = dir;
+    if (targetSeatId !== undefined) g.assignedSeatId = targetSeatId;
+    if (steamSpotIdx !== undefined) g.steamSpotIdx = steamSpotIdx;
+
+    socket.broadcast.emit('guestUpdated', g);
+  });
+
+  socket.on('guestLock', (data) => {
+    if (!myPlayerId || !players[socket.id]) return;
+    const { guestId, busyBy } = data || {};
+    const g = serverGuests.find(x => x.id === guestId);
+    if (!g) return;
+    g.busyBy = busyBy || myPlayerId;
+    io.emit('guestLocked', { guestId: g.id, busyBy: g.busyBy });
+  });
+
+  socket.on('guestUnlock', (data) => {
+    if (!myPlayerId || !players[socket.id]) return;
+    const { guestId } = data || {};
+    const g = serverGuests.find(x => x.id === guestId);
+    if (!g) return;
+    g.busyBy = null;
+    io.emit('guestUnlocked', { guestId: g.id });
+  });
+
   socket.on('disconnect', () => {
     if (myPlayerId && players[socket.id]) {
       const p = players[socket.id];
+      serverGuests.forEach(g => {
+        if (g.busyBy === myPlayerId) {
+          g.busyBy = null;
+          io.emit('guestUnlocked', { guestId: g.id });
+        }
+      });
       updatePlayerInDb(myPlayerId, {
         x: p.x, y: p.y, dir: p.dir, action: p.action,
         money: p.money, energy: p.energy,
-        shirt_color: p.shirt_color, shorts_color: p.shorts_color,
-        hat_color: p.hat_color, shoes_color: p.shoes_color,
-        gloves_color: p.gloves_color, hair_style: p.hair_style,
-        glasses_style: p.glasses_style
+        shirt_color: p.shirt_color, shirt_style: p.shirt_style,
+        shorts_color: p.shorts_color, shorts_style: p.shorts_style,
+        hat_color: p.hat_color, hat_style: p.hat_style,
+        shoes_color: p.shoes_color, shoes_style: p.shoes_style,
+        gloves_color: p.gloves_color, gloves_style: p.gloves_style,
+        hair_style: p.hair_style, glasses_style: p.glasses_style,
+        broom_state: p.broom_state,
+        purchased_ids: p.purchased_ids
       });
       io.emit('playerLeft', { id: myPlayerId });
     }

@@ -1323,12 +1323,19 @@ function syncCurrentProfileToServer() {
     money: state.money,
     energy: state.energy,
     shirt_color: state.shirtColor,
+    shirt_style: state.shirtStyle,
     shorts_color: state.shortsColor,
+    shorts_style: state.shortsStyle,
     hat_color: state.hatColor,
+    hat_style: state.hatStyle,
     shoes_color: state.shoesColor,
+    shoes_style: state.shoesStyle,
     gloves_color: state.glovesColor,
+    gloves_style: state.glovesStyle,
     hair_style: state.hairId,
-    glasses_style: state.glassesColor
+    glasses_style: state.glassesColor,
+    broom_state: state.player.broomState,
+    purchased_ids: Array.from(state.purchasedIds)
   });
 }
 
@@ -1348,10 +1355,20 @@ loginBtn.addEventListener('click', async () => {
   try {
     await new Promise((resolve, reject) => {
       window.BanyaOnline.login(nick, persistentId,
-        (serverPlayer) => {
+        (respData) => {
           state.nickname = nick;
+          const serverPlayer = respData.player || respData;
           if (serverPlayer && serverPlayer.id) {
             try { localStorage.setItem('banya_player_id', serverPlayer.id); } catch (e) {}
+          }
+          if (respData.guests && Array.isArray(respData.guests) && respData.guests.length > 0) {
+            state.guests = respData.guests;
+          }
+          if (respData.gameTime !== undefined) state.gameTime = respData.gameTime;
+          if (respData.phaseIndex !== undefined) {
+            state.phaseIndex = respData.phaseIndex;
+            state.phase = PHASES[state.phaseIndex];
+            updatePhaseUI();
           }
           state.screen = 'hat';
           loginScreen.style.display = 'none';
@@ -2016,6 +2033,9 @@ function updateGuests(dt) {
     const g = state.guests[i];
 
     if (g.action === 'gone') {
+      if (window.BanyaOnline && typeof window.BanyaOnline.unlockGuest === 'function') {
+        window.BanyaOnline.unlockGuest(g.id);
+      }
       releaseGuestSeat(g);
       if (g.steamSpotIdx !== null && STEAM_SPOTS[g.steamSpotIdx] && STEAM_SPOTS[g.steamSpotIdx].occupied === g.id) {
         STEAM_SPOTS[g.steamSpotIdx].occupied = null;
@@ -3010,6 +3030,18 @@ function handleInteract(target, buttonKind) {
   if (target.type === 'guest') {
     const g = target.guest;
     if (!g) return;
+    const myId = window.BanyaOnline && window.BanyaOnline.ready ? window.BanyaOnline.myId : null;
+    if (g.busyBy && g.busyBy !== myId) {
+      sayPlayer('Этот гость уже занят другим банщиком!', 2400);
+      return;
+    }
+    
+    // Блокируем гостя на сервере
+    if (window.BanyaOnline && typeof window.BanyaOnline.lockGuest === 'function') {
+      window.BanyaOnline.lockGuest(g.id);
+    }
+    g.busyBy = myId;
+
     const partner = getPartnerGuest(g);
 
     if (target.subType === 'offer') {
@@ -3106,6 +3138,19 @@ function handleInteract(target, buttonKind) {
     const mainBench = ROOMS.steam.benches[1];
     sayPlayer('Парение закончили! С лёгким паром!', 2600);
     if (p.broomState === 'wet') p.broomState = 'used';
+
+    if (g) {
+      if (window.BanyaOnline && typeof window.BanyaOnline.unlockGuest === 'function') {
+        window.BanyaOnline.unlockGuest(g.id);
+      }
+      g.busyBy = null;
+    }
+    if (partner) {
+      if (window.BanyaOnline && typeof window.BanyaOnline.unlockGuest === 'function') {
+        window.BanyaOnline.unlockGuest(partner.id);
+      }
+      partner.busyBy = null;
+    }
 
     if (g && mainBench) {
       sayGuest(g, 'Спасибо, классный пар!', 2800);
