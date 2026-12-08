@@ -606,10 +606,89 @@ document.querySelectorAll('.shop-cat-btn').forEach(btn => {
 function renderShopCategory(cat) {
   shopGrid.innerHTML = '';
   if (cat === 'stars') {
-    const div = document.createElement('div');
-    div.className = 'shop-coming-soon';
-    div.textContent = '⭐ Покупки за звёзды — пока в разработке!';
-    shopGrid.appendChild(div);
+    const starPackages = [
+      { id: 'stars_coins_30', name: '30 игровых монет', sub: 'Пакет монет (+30 монет)', priceStars: 10, coins: 30, isCoinPack: true },
+      { id: 'stars_coins_70', name: '70 игровых монет', sub: 'Пакет монет (+70 монет)', priceStars: 20, coins: 70, isCoinPack: true },
+      { id: 'stars_coins_150', name: '150 игровых монет', sub: 'Пакет монет (+150 монет)', priceStars: 30, coins: 150, isCoinPack: true }
+    ];
+
+    const starItems = [
+      ...(SHOP_CATALOG.shirts || []).slice(0, 2),
+      ...(SHOP_CATALOG.hats || []).slice(0, 2)
+    ];
+
+    starPackages.concat(starItems).forEach(item => {
+      const isCoin = item.isCoinPack;
+      const owned = !isCoin && state.purchasedIds.has(item.id);
+      const card = document.createElement('div');
+      card.className = 'shop-card';
+
+      let previewSvg = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="32" fill="#ffd700" stroke="#f57f17" stroke-width="4"/><text x="50" y="60" font-size="38" font-weight="bold" text-anchor="middle" fill="#d63031">⭐</text></svg>`;
+      if (!isCoin) {
+        previewSvg = getSvgIcon('shirts', item.color, item.style);
+      }
+
+      card.innerHTML = `
+        <div style="width:46px;height:46px;display:flex;align-items:center;justify-content:center;">${previewSvg}</div>
+        <div class="shop-card-name">${item.name}</div>
+        <div class="shop-card-sub">${item.sub || 'Эксклюзив за звёзды'}</div>
+      `;
+
+      const btn = document.createElement('button');
+      btn.className = 'shop-buy-btn' + (owned ? ' owned' : '');
+      if (owned) {
+        btn.textContent = 'Куплено';
+        btn.disabled = true;
+      } else {
+        const price = isCoin ? item.priceStars : (item.price || 15);
+        btn.textContent = `Купить ⭐${price}`;
+        btn.disabled = false;
+        btn.onclick = async () => {
+          const userId = (window.BanyaOnline && window.BanyaOnline.myId) ? window.BanyaOnline.myId : String(Date.now());
+          try {
+            const resp = await fetch('/api/create-star-invoice', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                userId,
+                itemId: item.id,
+                title: item.name,
+                description: item.sub || 'Покупка за Звёзды Telegram',
+                priceStars: price
+              })
+            });
+            const data = await resp.json();
+            if (data && data.ok && data.invoiceUrl) {
+              if (window.Telegram && window.Telegram.WebApp && typeof window.Telegram.WebApp.openInvoice === 'function') {
+                window.Telegram.WebApp.openInvoice(data.invoiceUrl, (status) => {
+                  if (status === 'paid') {
+                    if (isCoin) {
+                      state.money += (item.coins || 0);
+                    } else {
+                      state.purchasedIds.add(item.id);
+                      addPurchasedItemToWardrobe('shirts', item);
+                    }
+                    updateUI();
+                    renderShopCategory('stars');
+                    syncCurrentProfileToServer();
+                    alert('Покупка успешно совершена! ⭐');
+                  }
+                });
+              } else {
+                window.open(data.invoiceUrl, '_blank');
+              }
+            } else {
+              alert(data.error || 'Не удалось создать инвойс');
+            }
+          } catch (e) {
+            console.error('Star purchase error:', e);
+            alert('Ошибка связи с сервером оплаты');
+          }
+        };
+      }
+      card.appendChild(btn);
+      shopGrid.appendChild(card);
+    });
     return;
   }
   const list = SHOP_CATALOG[cat] || [];
@@ -1716,6 +1795,7 @@ function spawnGuest() {
   if (state.guests.length >= GUEST_PEAK) return;
   const availSlots = GUEST_PEAK - state.guests.length;
   const roll = Math.random();
+  const spawned = [];
 
   // Компания из 3–4 друзей за одним столом
   if (roll < 0.30 && availSlots >= 3) {
@@ -1728,6 +1808,10 @@ function spawnGuest() {
         SEAT_META[groupSeats[k]].occupied = g.id;
         g.assignedSeatId = groupSeats[k];
         state.guests.push(g);
+        spawned.push(g);
+      }
+      if (window.BanyaOnline && !window.BanyaOnline.offline && window.BanyaOnline.ready && typeof window.BanyaOnline.guestSpawn === 'function') {
+        window.BanyaOnline.guestSpawn(spawned);
       }
       return;
     }
@@ -1746,6 +1830,10 @@ function spawnGuest() {
       g1.assignedSeatId = pairSeats[0];
       g2.assignedSeatId = pairSeats[1];
       state.guests.push(g1, g2);
+      spawned.push(g1, g2);
+      if (window.BanyaOnline && !window.BanyaOnline.offline && window.BanyaOnline.ready && typeof window.BanyaOnline.guestSpawn === 'function') {
+        window.BanyaOnline.guestSpawn(spawned);
+      }
       return;
     }
   }
@@ -1757,6 +1845,10 @@ function spawnGuest() {
   SEAT_META[freeSeatId].occupied = g.id;
   g.assignedSeatId = freeSeatId;
   state.guests.push(g);
+  spawned.push(g);
+  if (window.BanyaOnline && !window.BanyaOnline.offline && window.BanyaOnline.ready && typeof window.BanyaOnline.guestSpawn === 'function') {
+    window.BanyaOnline.guestSpawn(spawned);
+  }
 }
 
 function findFreeSteamSpot() {
@@ -1820,6 +1912,26 @@ function updateGuests(dt) {
 
   for (let i = state.guests.length - 1; i >= 0; i--) {
     const g = state.guests[i];
+
+    if (window.BanyaOnline && !window.BanyaOnline.offline && window.BanyaOnline.ready && typeof window.BanyaOnline.updateGuest === 'function') {
+      if (g.busyBy === window.BanyaOnline.myId || g.dialogState === 'following_player' || g.action === 'following' || g.action === 'heating' || g.action === 'lying' || g.action === 'sitting' || g.action === 'undressing' || g.action === 'dressing') {
+        g.lastOnlineSync = g.lastOnlineSync || 0;
+        if (now - g.lastOnlineSync > 150) {
+          g.lastOnlineSync = now;
+          window.BanyaOnline.updateGuest({
+            id: g.id,
+            x: g.x,
+            y: g.y,
+            room: g.room,
+            action: g.action,
+            dir: g.dir,
+            targetSeatId: g.assignedSeatId,
+            steamSpotIdx: g.steamSpotIdx,
+            busyBy: g.busyBy
+          });
+        }
+      }
+    }
 
     if (g.action === 'gone') {
       if (window.BanyaOnline && typeof window.BanyaOnline.unlockGuest === 'function') {

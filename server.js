@@ -210,6 +210,9 @@ function formatPublicPlayer(p) {
     gloves_color: p.gloves_color, gloves_style: p.gloves_style || 'classic',
     hair_style: p.hair_style, glasses_style: p.glasses_style,
     broom_state: p.broom_state || 'none',
+    is_whipping: p.is_whipping || false,
+    lying_mode: p.lying_mode || 'vertical',
+    head_side: p.head_side || 'top',
     money: p.money, energy: p.energy
   };
 }
@@ -296,6 +299,9 @@ io.on('connection', (socket) => {
     if (data.hair_style !== undefined) p.hair_style = data.hair_style;
     if (data.glasses_style !== undefined) p.glasses_style = data.glasses_style;
     if (data.broom_state !== undefined) p.broom_state = data.broom_state;
+    if (data.is_whipping !== undefined) p.is_whipping = data.is_whipping;
+    if (data.lying_mode !== undefined) p.lying_mode = data.lying_mode;
+    if (data.head_side !== undefined) p.head_side = data.head_side;
     if (data.money !== undefined) p.money = data.money;
     if (data.energy !== undefined) p.energy = data.energy;
 
@@ -307,7 +313,9 @@ io.on('connection', (socket) => {
       shoes_color: p.shoes_color, shoes_style: p.shoes_style,
       gloves_color: p.gloves_color, gloves_style: p.gloves_style,
       hair_style: p.hair_style, glasses_style: p.glasses_style,
-      broom_state: p.broom_state, money: p.money, energy: p.energy
+      broom_state: p.broom_state, is_whipping: p.is_whipping,
+      lying_mode: p.lying_mode, head_side: p.head_side,
+      money: p.money, energy: p.energy
     };
 
     if (data.room && data.room !== p.room) {
@@ -327,6 +335,10 @@ io.on('connection', (socket) => {
       if (data.y !== undefined) p.y = data.y;
       if (data.dir !== undefined) p.dir = data.dir;
       if (data.action !== undefined) p.action = data.action;
+      if (data.broom_state !== undefined) p.broom_state = data.broom_state;
+      if (data.is_whipping !== undefined) p.is_whipping = data.is_whipping;
+      if (data.lying_mode !== undefined) p.lying_mode = data.lying_mode;
+      if (data.head_side !== undefined) p.head_side = data.head_side;
       socket.broadcast.emit('playerRoomChanged', {
         id: myPlayerId, room: p.room, x: p.x, y: p.y, dir: p.dir, action: p.action,
         shirt_color: p.shirt_color, shirt_style: p.shirt_style,
@@ -335,9 +347,22 @@ io.on('connection', (socket) => {
         shoes_color: p.shoes_color, shoes_style: p.shoes_style,
         gloves_color: p.gloves_color, gloves_style: p.gloves_style,
         hair_style: p.hair_style, glasses_style: p.glasses_style,
-        broom_state: p.broom_state
+        broom_state: p.broom_state, is_whipping: p.is_whipping,
+        lying_mode: p.lying_mode, head_side: p.head_side
       });
     }
+  });
+
+  socket.on('guestSpawn', (data) => {
+    if (!myPlayerId || !players[socket.id]) return;
+    if (!data) return;
+    const arr = Array.isArray(data) ? data : [data];
+    arr.forEach(g => {
+      if (g && g.id && !serverGuests.find(x => x.id === g.id)) {
+        serverGuests.push(g);
+      }
+    });
+    socket.broadcast.emit('guestUpdated', data);
   });
 
   socket.on('profileUpdated', (data) => {
@@ -443,6 +468,121 @@ io.on('connection', (socket) => {
     delete players[socket.id];
   });
 });
+
+// Telegram Bot API helpers
+async function callTelegramBot(method, payload) {
+  if (!process.env.BOT_TOKEN) return null;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${process.env.BOT_TOKEN}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    return data;
+  } catch (err) {
+    console.error(`[TelegramBot] Error calling ${method}:`, err);
+    return null;
+  }
+}
+
+app.post('/api/create-star-invoice', async (req, res) => {
+  const { userId, itemId, title, description, priceStars } = req.body || {};
+  if (!userId || !itemId) {
+    return res.status(400).json({ ok: false, error: 'Missing userId or itemId' });
+  }
+  const botToken = process.env.BOT_TOKEN;
+  if (!botToken) {
+    return res.status(500).json({ ok: false, error: 'BOT_TOKEN not configured' });
+  }
+
+  const invoicePayload = {
+    chat_id: String(userId),
+    title: title || 'Пакет игровой валюты',
+    description: description || 'Покупка за Звёзды Telegram',
+    payload: JSON.stringify({ userId: String(userId), itemId }),
+    currency: 'XTR',
+    prices: [{ label: title || 'Товар', amount: Number(priceStars) || 10 }]
+  };
+
+  const data = await callTelegramBot('createInvoiceLink', invoicePayload);
+  if (data && data.ok && data.result) {
+    return res.json({ ok: true, invoiceUrl: data.result });
+  } else {
+    console.error('[TelegramBot] createInvoiceLink failed:', data);
+    return res.status(500).json({ ok: false, error: data?.description || 'Failed to create invoice link' });
+  }
+});
+
+// Polling for Telegram Bot updates
+let botOffset = 0;
+async function pollTelegramUpdates() {
+  const botToken = process.env.BOT_TOKEN;
+  if (!botToken) return;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/getUpdates?offset=${botOffset}&timeout=25`);
+    const data = await res.json();
+    if (data && data.ok && Array.isArray(data.result)) {
+      for (const update of data.result) {
+        botOffset = update.update_id + 1;
+        
+        if (update.pre_checkout_query) {
+          const qId = update.pre_checkout_query.id;
+          await callTelegramBot('answerPreCheckoutQuery', { pre_checkout_query_id: qId, ok: true });
+        }
+
+        if (update.message && update.message.successful_payment) {
+          const payment = update.message.successful_payment;
+          const payloadStr = payment.invoice_payload;
+          let payload = {};
+          try { payload = JSON.parse(payloadStr); } catch(e){}
+          const { userId, itemId } = payload;
+          if (userId && itemId) {
+            const playerRow = await findPlayerById(userId);
+            if (playerRow) {
+              let addedCoins = 0;
+              let newMoney = playerRow.money || 0;
+              let purchasedIds = playerRow.purchased_ids || [];
+              if (!Array.isArray(purchasedIds)) purchasedIds = [];
+
+              if (itemId === 'stars_coins_30') {
+                addedCoins = 30;
+                newMoney += 30;
+              } else if (itemId === 'stars_coins_70') {
+                addedCoins = 70;
+                newMoney += 70;
+              } else if (itemId === 'stars_coins_150') {
+                addedCoins = 150;
+                newMoney += 150;
+              } else {
+                if (!purchasedIds.includes(itemId)) {
+                  purchasedIds.push(itemId);
+                }
+              }
+
+              playerRow.money = newMoney;
+              playerRow.purchased_ids = purchasedIds;
+              await updatePlayerInDb(userId, { money: newMoney, purchased_ids: purchasedIds });
+
+              for (const [sId, pSock] of Object.entries(players)) {
+                if (pSock.id === String(userId) || pSock.tgId === String(userId)) {
+                  io.to(sId).emit('starPurchaseSuccess', { itemId, addedCoins, newMoney });
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.error('[TelegramBot] Polling error:', err);
+  }
+}
+
+if (process.env.BOT_TOKEN) {
+  console.log('[TelegramBot] Starting Telegram bot getUpdates polling...');
+  setInterval(pollTelegramUpdates, 3000);
+}
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/health', (_req, res) => res.status(200).send('OK'));

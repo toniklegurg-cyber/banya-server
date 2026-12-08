@@ -47,7 +47,9 @@
         shoes_color: p.shoes_color || 'none', shoes_style: p.shoes_style || 'classic',
         gloves_color: p.gloves_color || 'none', gloves_style: p.gloves_style || 'classic',
         hair_style: p.hair_style || 'none', glasses_style: p.glasses_style || 'none',
-        broom_state: p.broom_state || 'none', money: p.money || 10, energy: p.energy || 100
+        broom_state: p.broom_state || 'none', is_whipping: p.is_whipping || false,
+        lying_mode: p.lying_mode || 'vertical', head_side: p.head_side || 'top',
+        money: p.money || 10, energy: p.energy || 100
       };
     });
     online.socket.on('playerMoved', (p) => {
@@ -83,6 +85,19 @@
       if(p.id === online.myId) return;
       if(!online.players[p.id]) online.players[p.id] = { nickname:'Игрок', x:0, y:0, dir:0, action:'idle', room: p.room || 'lobby' };
       Object.assign(online.players[p.id], p);
+    });
+    online.socket.on('starPurchaseSuccess', (data) => {
+      if(!window.state) return;
+      if(data.newMoney !== undefined) {
+        window.state.money = data.newMoney;
+      } else if(data.addedCoins) {
+        window.state.money += data.addedCoins;
+      }
+      if(data.itemId && !window.state.purchasedIds.has(data.itemId)) {
+        window.state.purchasedIds.add(data.itemId);
+      }
+      if(typeof updateUI === 'function') updateUI();
+      if(typeof syncCurrentProfileToServer === 'function') syncCurrentProfileToServer();
     });
     }
   function goOffline(msg){ online.offline = true; online.ready = true; updateOnlineStatus(msg || 'Офлайн', '#666'); }
@@ -133,6 +148,9 @@
       hair_style: window.state ? window.state.hairId : undefined,
       glasses_style: window.state ? window.state.glassesColor : undefined,
       broom_state: window.state ? window.state.player.broomState : undefined,
+      is_whipping: window.state ? (window.state.gameTime < window.state.player.whippingUntil) : undefined,
+      lying_mode: window.state ? window.state.player.lastLyingMode : undefined,
+      head_side: window.state ? window.state.player.lastHeadSide : undefined,
       money: window.state ? window.state.money : undefined,
       energy: window.state ? window.state.energy : undefined
     });
@@ -157,7 +175,10 @@
       gloves_style: window.state ? window.state.glovesStyle : undefined,
       hair_style: window.state ? window.state.hairId : undefined,
       glasses_style: window.state ? window.state.glassesColor : undefined,
-      broom_state: window.state ? window.state.player.broomState : undefined
+      broom_state: window.state ? window.state.player.broomState : undefined,
+      is_whipping: window.state ? (window.state.gameTime < window.state.player.whippingUntil) : undefined,
+      lying_mode: window.state ? window.state.player.lastLyingMode : undefined,
+      head_side: window.state ? window.state.player.lastHeadSide : undefined
     });
   }
   function saveProfile(profile){
@@ -183,7 +204,8 @@
 
       ctx.save();
       ctx.translate(s.x, s.y);
-      const isWhipping = false;
+      const isWhipping = !!p.is_whipping;
+      const broomState = p.broom_state || 'none';
 
       const backup = {
         dir: window.state.player.dir,
@@ -197,7 +219,9 @@
         glovesColor: window.state.glovesColor,
         hairId: window.state.hairId,
         glassesColor: window.state.glassesColor,
-        broomState: window.state.player.broomState
+        broomState: window.state.player.broomState,
+        lastLyingMode: window.state.player.lastLyingMode,
+        lastHeadSide: window.state.player.lastHeadSide
       };
 
       try {
@@ -212,11 +236,13 @@
         window.state.glovesColor = p.gloves_color !== undefined ? p.gloves_color : (p.glovesColor || window.state.glovesColor);
         window.state.hairId = p.hair_style !== undefined ? p.hair_style : (p.hairId || window.state.hairId);
         window.state.glassesColor = p.glasses_style !== undefined ? p.glasses_style : (p.glassesColor || window.state.glassesColor);
-        window.state.player.broomState = 'none';
+        window.state.player.broomState = broomState;
+        window.state.player.lastLyingMode = p.lying_mode || 'vertical';
+        window.state.player.lastHeadSide = p.head_side || 'top';
 
         if (window.BanyaDraw) {
           if (p.action === 'lying') {
-            window.BanyaDraw.lying(r, 'vertical', 'top', isWhipping);
+            window.BanyaDraw.lying(r, window.state.player.lastLyingMode, window.state.player.lastHeadSide, isWhipping);
           } else if (p.action === 'eating') {
             window.BanyaDraw.eating(r, p.foodEmoji || '🍔');
           } else if (p.action === 'sitting') {
@@ -238,6 +264,8 @@
         window.state.hairId = backup.hairId;
         window.state.glassesColor = backup.glassesColor;
         window.state.player.broomState = backup.broomState;
+        window.state.player.lastLyingMode = backup.lastLyingMode;
+        window.state.player.lastHeadSide = backup.lastHeadSide;
       }
 
       if (p.nickname) {
@@ -293,7 +321,11 @@
     if(online.offline || !online.ready || !online.socket) return;
     online.socket.emit('guestAction', guestData);
   }
-  window.BanyaOnline = { connect: connectSocket, checkPlayer: checkPlayerExists, login: loginWithNickname, sync: syncPlayer, renderRemote: renderRemotePlayers, save: saveProfile, lockGuest, unlockGuest, updateGuest: updateGuestOnServer, get ready(){ return online.ready; }, get myId(){ return online.myId; }, get players(){ return online.players; }, get offline(){ return online.offline; } };
+  function spawnGuestOnServer(guestData){
+    if(online.offline || !online.ready || !online.socket) return;
+    online.socket.emit('guestSpawn', guestData);
+  }
+  window.BanyaOnline = { connect: connectSocket, checkPlayer: checkPlayerExists, login: loginWithNickname, sync: syncPlayer, renderRemote: renderRemotePlayers, save: saveProfile, lockGuest, unlockGuest, updateGuest: updateGuestOnServer, guestSpawn: spawnGuestOnServer, get ready(){ return online.ready; }, get myId(){ return online.myId; }, get players(){ return online.players; }, get offline(){ return online.offline; } };
   window.addEventListener('beforeunload', () => {
     if(online.ready && online.socket && !online.offline) {
       online.socket.emit('save', {
