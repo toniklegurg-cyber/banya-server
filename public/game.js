@@ -1282,8 +1282,9 @@ function startGame() {
   hatScreen.style.display = 'none';
   gameScreen.style.display = 'block';
 
-  state.room = 'lobby';
-  const roomObj = ROOMS[state.room];
+  state.userZoom = state.userZoom || 1;
+  state.room = state.room && ROOMS[state.room] ? state.room : 'lobby';
+  const roomObj = ROOMS[state.room] || ROOMS['lobby'];
   if (roomObj) {
     state.player.x = roomObj.w / 2;
     state.player.y = roomObj.h / 2;
@@ -1304,7 +1305,7 @@ function startGame() {
   state.phaseStartTime = 0;
   updatePhaseUI();
   schedulePhaseGuests('morning');
-  lastTime = performance.now();
+  lastTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
   requestAnimationFrame(loop);
 }
 
@@ -5869,17 +5870,22 @@ function drawRoundRect(ctx, x, y, w, h, r) {
 // ====== ГЛАВНЫЙ ЦИКЛ ======
 let lastProfileSave = 0;
 function loop(now) {
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
-  lastTime = now;
-  update(dt);
-  render();
-  if (window.BanyaOnline && window.BanyaOnline.ready) {
-    window.BanyaOnline.sync(state.player);
-    window.BanyaOnline.renderRemote(ctx, worldToScreen, scale);
-    if (now - lastProfileSave > 1500) {
-      lastProfileSave = now;
-      syncCurrentProfileToServer();
+  try {
+    state.userZoom = state.userZoom || 1;
+    const dt = Math.min(0.05, (now - (lastTime || now)) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    if (window.BanyaOnline && window.BanyaOnline.ready) {
+      window.BanyaOnline.sync(state.player);
+      window.BanyaOnline.renderRemote(ctx, worldToScreen, scale);
+      if (now - lastProfileSave > 1500) {
+        lastProfileSave = now;
+        syncCurrentProfileToServer();
+      }
     }
+  } catch (err) {
+    console.error('[Game Loop Error]:', err);
   }
   requestAnimationFrame(loop);
 }
