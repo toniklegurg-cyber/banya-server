@@ -365,11 +365,11 @@ const ROOMS = {
     spawnFromDoor: { x: 340, y: 520 },
     backDoor: { x: 290, y: 550, w: 100, h: 30, target: 'corridor' },
     faucet: { x: 220, y: 524, w: 48, h: 44 },
-    stove: { x: 265, y: 16, w: 150, h: 76, type: 'stove' },
+    stove: { x: 265, y: 22, w: 150, h: 68, type: 'stove' },
     benches: [
-      { id: 'bench0', x: 260, y: 165, w: 160, h: 52, type: 'bench', lyingOrientation: 'horizontal', occupiedBy: null },
-      { id: 'bench1', x: 260, y: 265, w: 160, h: 52, type: 'bench', lyingOrientation: 'horizontal', occupiedBy: null },
-      { id: 'bench2', x: 260, y: 365, w: 160, h: 52, type: 'bench', lyingOrientation: 'horizontal', occupiedBy: null }
+      { id: 'bench0', x: 275, y: 165, w: 130, h: 42, type: 'bench', lyingOrientation: 'horizontal', occupiedBy: null },
+      { id: 'bench1', x: 275, y: 265, w: 130, h: 42, type: 'bench', lyingOrientation: 'horizontal', occupiedBy: null },
+      { id: 'bench2', x: 275, y: 365, w: 130, h: 42, type: 'bench', lyingOrientation: 'horizontal', occupiedBy: null }
     ],
     get bench() { return this.benches[1]; },
     shelves: [
@@ -386,7 +386,9 @@ const ROOMS = {
       { kind: 'bucket', x: 110, y: 485 },
       { kind: 'bucket', x: 560, y: 485 },
       { kind: 'lantern', x: 215, y: 55 },
-      { kind: 'lantern', x: 465, y: 55 }
+      { kind: 'lantern', x: 465, y: 55 },
+      { kind: 'lantern', x: 255, y: 455 },
+      { kind: 'lantern', x: 425, y: 455 }
     ]
   },
   // Проработанная Душевая: бассейн, купель, 4 душа и 2 закрывающихся туалета
