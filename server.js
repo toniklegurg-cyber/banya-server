@@ -72,6 +72,36 @@ function saveDb() {
 
 async function findPlayerAdvanced(tgId, id, nickname) {
   let row = null;
+  
+  // Helper to extract & normalize player record from PG row or json object
+  function parseDbRecord(r) {
+    if (!r) return null;
+    const base = { id: r.id, tgId: r.tg_id || r.tgId, nickname: r.nickname, last_seen: r.last_seen };
+    const dataObj = (typeof r.data === 'string') ? JSON.parse(r.data || '{}') : (r.data || {});
+    
+    // Merge potential fields from data or top-level row (handling old records / different formats: money, purchased_ids, purchasedIds)
+    const moneyVal = Math.max(
+      Number(r.money) || 0,
+      Number(dataObj.money) || 0,
+      Number(dataObj.balance) || 0
+    );
+    
+    let pIds = [];
+    const rawPurchased = r.purchased_ids || r.purchasedIds || dataObj.purchased_ids || dataObj.purchasedIds;
+    if (Array.isArray(rawPurchased)) {
+      pIds = rawPurchased;
+    } else if (typeof rawPurchased === 'string') {
+      try { pIds = JSON.parse(rawPurchased); } catch(e) {}
+    }
+
+    return {
+      ...base,
+      ...dataObj,
+      money: moneyVal,
+      purchased_ids: Array.isArray(pIds) ? pIds : []
+    };
+  }
+
   // 1) By tgId
   if (tgId) {
     const strTg = String(tgId);
@@ -79,14 +109,14 @@ async function findPlayerAdvanced(tgId, id, nickname) {
       try {
         const res = await pgPool.query('SELECT * FROM players WHERE tg_id = $1 OR id = $1 LIMIT 1', [strTg]);
         if (res.rows.length > 0) {
-          const r = res.rows[0];
-          row = { id: r.id, tgId: r.tg_id, nickname: r.nickname, last_seen: r.last_seen, ...r.data };
+          row = parseDbRecord(res.rows[0]);
         }
       } catch (err) {
         console.error('[DB] pg findPlayerAdvanced tgId error:', err);
       }
     } else {
-      row = playersDb.find(p => String(p.tgId) === strTg || String(p.id) === strTg) || null;
+      const found = playersDb.find(p => String(p.tgId) === strTg || String(p.id) === strTg);
+      row = parseDbRecord(found);
     }
   }
 
@@ -97,14 +127,14 @@ async function findPlayerAdvanced(tgId, id, nickname) {
       try {
         const res = await pgPool.query('SELECT * FROM players WHERE id = $1 OR tg_id = $1 LIMIT 1', [strId]);
         if (res.rows.length > 0) {
-          const r = res.rows[0];
-          row = { id: r.id, tgId: r.tg_id, nickname: r.nickname, last_seen: r.last_seen, ...r.data };
+          row = parseDbRecord(res.rows[0]);
         }
       } catch (err) {
         console.error('[DB] pg findPlayerAdvanced id error:', err);
       }
     } else {
-      row = playersDb.find(p => String(p.id) === strId || String(p.tgId) === strId) || null;
+      const found = playersDb.find(p => String(p.id) === strId || String(p.tgId) === strId);
+      row = parseDbRecord(found);
     }
   }
 
@@ -115,14 +145,42 @@ async function findPlayerAdvanced(tgId, id, nickname) {
       try {
         const res = await pgPool.query('SELECT * FROM players WHERE LOWER(nickname) = LOWER($1) LIMIT 1', [nickTrim]);
         if (res.rows.length > 0) {
-          const r = res.rows[0];
-          row = { id: r.id, tgId: r.tg_id, nickname: r.nickname, last_seen: r.last_seen, ...r.data };
+          row = parseDbRecord(res.rows[0]);
         }
       } catch (err) {
         console.error('[DB] pg findPlayerAdvanced nickname error:', err);
       }
     } else {
-      row = playersDb.find(p => p.nickname && p.nickname.toLowerCase() === nickTrim.toLowerCase()) || null;
+      const found = playersDb.find(p => p.nickname && p.nickname.toLowerCase() === nickTrim.toLowerCase());
+      row = parseDbRecord(found);
+    }
+  }
+
+  // 4) Additional fallback check across PostgreSQL players table for max saved balance money & all purchased items
+  if (pgPool) {
+    try {
+      const allRes = await pgPool.query('SELECT * FROM players');
+      for (const r of allRes.rows) {
+        const parsed = parseDbRecord(r);
+        if (!parsed) continue;
+        const matchesTg = tgId && (String(parsed.tgId) === String(tgId) || String(parsed.id) === String(tgId));
+        const matchesId = id && (String(parsed.id) === String(id) || String(parsed.tgId) === String(id));
+        const matchesNick = nickname && parsed.nickname && parsed.nickname.toLowerCase() === nickname.trim().toLowerCase();
+
+        if (matchesTg || matchesId || matchesNick) {
+          if (!row) {
+            row = parsed;
+          } else {
+            // Merge maximum saved balance money and all purchased items
+            row.money = Math.max(Number(row.money) || 0, Number(parsed.money) || 0);
+            const combinedPurchased = new Set([...(row.purchased_ids || []), ...(parsed.purchased_ids || [])]);
+            row.purchased_ids = Array.from(combinedPurchased);
+            if (!row.tgId && parsed.tgId) row.tgId = parsed.tgId;
+          }
+        }
+      }
+    } catch (err) {
+      console.error('[DB] pg findPlayerAdvanced full scan merge error:', err);
     }
   }
 

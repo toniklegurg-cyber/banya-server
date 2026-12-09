@@ -5895,6 +5895,13 @@ function drawRoundRect(ctx, x, y, w, h, r) {
 };
 
 // ====== ГЛАВНЫЙ ЦИКЛ ======
+// Автосохранение каждые 2000 мс (2 секунды)
+setInterval(() => {
+  if (window.BanyaOnline && window.BanyaOnline.ready && !window.BanyaOnline.offline) {
+    syncCurrentProfileToServer();
+  }
+}, 2000);
+
 let lastProfileSave = 0;
 function loop(now) {
   try {
@@ -5906,10 +5913,6 @@ function loop(now) {
     if (window.BanyaOnline && window.BanyaOnline.ready) {
       window.BanyaOnline.sync(state.player);
       window.BanyaOnline.renderRemote(ctx, worldToScreen, scale);
-      if (now - lastProfileSave > 1500) {
-        lastProfileSave = now;
-        syncCurrentProfileToServer();
-      }
     }
   } catch (err) {
     console.error('[Game Loop Error]:', err);
