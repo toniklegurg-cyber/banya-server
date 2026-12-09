@@ -308,7 +308,18 @@ const SERVER_PHASE_DURATION = 600000;
 let serverGuests = [];
 let serverGuestIdCounter = 1;
 
-// Авторитетный спавн и тиковый симулятор ботов на сервере для полной синхронизации
+let catState = {
+  x: 350,
+  y: 200,
+  room: 'lobby',
+  action: 'idle',
+  dir: 0,
+  targetX: 350,
+  targetY: 200,
+  eatFish: false
+};
+
+// Авторитетный спавн и тиковый симулятор ботов и кошки на сервере для полной синхронизации
 const GUEST_PEAK = 30;
 const BASE_GUEST_NAMES = [
   'Иван #', 'Пётр #', 'Сергей #', 'Артём #', 'Максим #', 'Олег #', 'Денис #', 'Роман #',
@@ -339,10 +350,10 @@ function serverSpawnGuest() {
     steamSpotIdx: null
   };
   serverGuests.push(g);
-  io.emit('guestsSync', serverGuests);
+  io.emit('guestsSync', { guests: serverGuests, cat: catState });
 }
 
-// Периодический спавн и обновление ботов на сервере каждые 1000мс
+// Периодический спавн и обновление ботов и кошки на сервере каждые 1000мс
 setInterval(() => {
   serverGameTime += 1000;
   if (serverGuests.length < 12 && Math.random() < 0.6) {
@@ -356,7 +367,40 @@ setInterval(() => {
       g.action = 'sitting_eating';
     }
   });
-  io.emit('guestsSync', serverGuests);
+
+  // Cat AI movement update on server
+  if (catState.room === 'lobby') {
+    if (catState.action === 'walking') {
+      const dx = catState.targetX - catState.x;
+      const dy = catState.targetY - catState.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 6) {
+        catState.x = catState.targetX;
+        catState.y = catState.targetY;
+        catState.action = Math.random() < 0.4 ? 'sleeping' : 'idle';
+      } else {
+        catState.dir = Math.atan2(dy, dx);
+        catState.x += Math.cos(catState.dir) * 12;
+        catState.y += Math.sin(catState.dir) * 12;
+      }
+    } else if (catState.action === 'idle') {
+      if (Math.random() < 0.4) {
+        catState.targetX = 200 + Math.random() * 300;
+        catState.targetY = 150 + Math.random() * 160;
+        catState.action = 'walking';
+      } else if (Math.random() < 0.2) {
+        catState.action = 'sleeping';
+      }
+    } else if (catState.action === 'sleeping') {
+      if (Math.random() < 0.25) {
+        catState.action = 'idle';
+      }
+    } else {
+      catState.action = 'idle';
+    }
+  }
+
+  io.emit('guestsSync', { guests: serverGuests, cat: catState });
 }, 1000);
 
 
@@ -445,6 +489,7 @@ io.on('connection', (socket) => {
       player: players[socket.id],
       players: activePlayersMap,
       guests: serverGuests,
+      cat: catState,
       gameTime: serverGameTime,
       phaseIndex: serverPhaseIndex
     });

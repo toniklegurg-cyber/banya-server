@@ -5290,9 +5290,49 @@ function drawCuteFace(headSize, headY, opts) {
   }
 }
 
-function drawPlayerHair(ctx, headSize, headY) {
-  if (!state.hairId || state.hairId === 'none') return;
-  const opt = HAIR_OPTIONS.find(h => h.id === state.hairId);
+function getP(p) {
+  if (!p) return {
+    shirtColor: state.shirtColor,
+    shirtStyle: state.shirtStyle,
+    shortsColor: state.shortsColor,
+    shortsStyle: state.shortsStyle,
+    hatColor: state.hatColor,
+    hatStyle: state.hatStyle,
+    bathHatColor: state.bathHatColor,
+    shoesColor: state.shoesColor,
+    shoesStyle: state.shoesStyle,
+    glovesColor: state.glovesColor,
+    glovesStyle: state.glovesStyle,
+    hairId: state.hairId,
+    glassesColor: state.glassesColor,
+    glassesStyle: state.glassesStyle,
+    broomState: state.player.broomState,
+    room: state.room
+  };
+  return {
+    shirtColor: p.shirt_color || p.shirtColor || state.shirtColor,
+    shirtStyle: p.shirt_style || p.shirtStyle || state.shirtStyle,
+    shortsColor: p.shorts_color || p.shortsColor || state.shortsColor,
+    shortsStyle: p.shorts_style || p.shortsStyle || state.shortsStyle,
+    hatColor: p.hat_color !== undefined ? p.hat_color : (p.hatColor !== undefined ? p.hatColor : state.hatColor),
+    hatStyle: p.hat_style || p.hatStyle || state.hatStyle,
+    bathHatColor: p.bath_hat_color || p.bathHatColor || state.bathHatColor,
+    shoesColor: p.shoes_color || p.shoesColor || state.shoesColor,
+    shoesStyle: p.shoes_style || p.shoesStyle || state.shoesStyle,
+    glovesColor: p.gloves_color || p.glovesColor || state.glovesColor,
+    glovesStyle: p.gloves_style || p.glovesStyle || state.glovesStyle,
+    hairId: p.hair_id || p.hairId || p.hair_style || p.hairStyle || state.hairId,
+    glassesColor: p.glasses_color || p.glassesColor || state.glassesColor,
+    glassesStyle: p.glasses_style || p.glassesStyle || state.glassesStyle,
+    broomState: p.broom_state || p.broomState || 'none',
+    room: p.room || state.room
+  };
+}
+
+function drawPlayerHair(ctx, headSize, headY, pData) {
+  const d = getP(pData);
+  if (!d.hairId || d.hairId === 'none') return;
+  const opt = HAIR_OPTIONS.find(h => h.id === d.hairId);
   if (!opt || opt.color === 'none') return;
   ctx.save();
   ctx.fillStyle = opt.color;
@@ -5332,14 +5372,15 @@ function drawPlayerHair(ctx, headSize, headY) {
   ctx.restore();
 }
 
-function drawPlayerGlasses(ctx, headSize, headY) {
-  if (state.glassesColor === 'none') return;
-  const st = state.glassesStyle || 'classic';
+function drawPlayerGlasses(ctx, headSize, headY, pData) {
+  const d = getP(pData);
+  if (d.glassesColor === 'none') return;
+  const st = d.glassesStyle || 'classic';
   const eyeY = headY - headSize * 0.05;
   const eyeDx = headSize * 0.17;
   const lensR = headSize * 0.15;
   ctx.save();
-  ctx.strokeStyle = state.glassesColor;
+  ctx.strokeStyle = d.glassesColor;
   ctx.lineWidth = Math.max(1.5, headSize * 0.06);
 
   if (st === 'visor') {
@@ -5358,7 +5399,7 @@ function drawPlayerGlasses(ctx, headSize, headY) {
     }
     ctx.beginPath(); ctx.moveTo(-eyeDx + lensR * 0.7, eyeY); ctx.lineTo(eyeDx - lensR * 0.7, eyeY); ctx.stroke();
   } else if (st === 'stars') {
-    ctx.fillStyle = state.glassesColor;
+    ctx.fillStyle = d.glassesColor;
     for (const sx of [-eyeDx, eyeDx]) {
       ctx.beginPath();
       for (let i = 0; i < 5; i++) {
@@ -5386,11 +5427,12 @@ function drawPlayerGlasses(ctx, headSize, headY) {
   ctx.restore();
 }
 
-function drawPlayerHat(ctx, headSize, headY) {
-  const inSteam = (state.room === 'steam');
-  if (!inSteam && (state.hatColor === 'none' || state.hatStyle === 'none')) return;
-  const col = (state.hatColor === 'none' ? (state.bathHatColor || '#ffffff') : state.hatColor);
-  const st = (state.hatColor === 'none' ? 'classic' : (state.hatStyle || 'classic'));
+function drawPlayerHat(ctx, headSize, headY, pData, room) {
+  const d = getP(pData);
+  const inSteam = (room || d.room) === 'steam';
+  if (!inSteam && (d.hatColor === 'none' || d.hatStyle === 'none')) return;
+  const col = (d.hatColor === 'none' ? (d.bathHatColor || '#ffffff') : d.hatColor);
+  const st = (d.hatColor === 'none' ? 'classic' : (d.hatStyle || 'classic'));
 
   ctx.save();
   ctx.translate(0, headY);
@@ -5892,6 +5934,27 @@ function drawRoundRect(ctx, x, y, w, h, r) {
   seated: (r, isWhipping) => drawPlayerSeated(0, 0, r, isWhipping),
   lying: (r, mode, headSide, isWhipping) => drawPlayerLying(0, 0, r, mode || 'vertical', headSide || 'top', isWhipping),
   eating: (r, foodEmoji) => drawPlayerEating(0, 0, r, foodEmoji || '🍔')
+};
+
+window.GameRender = {
+  drawPlayerStanding: (ctx, x, y, r, isWhipping, pData, scale, walkTime) => drawPlayerStanding(x, y, r, isWhipping, pData, scale, walkTime),
+  drawPlayerSeated: (ctx, x, y, r, isWhipping, pData, scale) => drawPlayerSeated(x, y, r, isWhipping, pData, scale),
+  drawPlayerLying: (ctx, x, y, r, mode, headSide, isWhipping, pData, scale) => drawPlayerLying(x, y, r, mode || 'vertical', headSide || 'top', isWhipping, pData, scale),
+  drawPlayerEating: (ctx, x, y, r, foodEmoji, pData, scale) => drawPlayerEating(x, y, r, foodEmoji || '🍔', pData, scale),
+  drawPlayerInWater: (ctx, x, y, r, isSwimming, pData, scale, walkTime) => drawPlayerInWater(ctx, x, y, r, isSwimming, pData, scale, walkTime),
+  drawBroomInHand: (ctx, x, y, r, broomState, whipping, scale) => {
+    ctx.save();
+    ctx.translate(x, y);
+    drawBroomInHand(ctx, r, broomState, whipping);
+    ctx.restore();
+  },
+  drawPlayerHat: (ctx, headSize, headY, pData, room) => drawPlayerHat(ctx, headSize, headY, pData, room),
+  drawPlayerHair: (ctx, headSize, headY, pData) => drawPlayerHair(ctx, headSize, headY, pData),
+  drawPlayerGlasses: (ctx, headSize, headY, pData) => drawPlayerGlasses(ctx, headSize, headY, pData),
+  drawPlayerShirtTorso: (ctx, tw, th, pData) => drawPlayerShirtTorso(ctx, tw, th, pData),
+  drawPlayerShortsWaist: (ctx, tw, th, pData) => drawPlayerShortsWaist(ctx, tw, th, pData),
+  drawPlayerShoe: (ctx, limbW, limbH, skin, pData) => drawPlayerShoe(ctx, limbW, limbH, skin, pData),
+  drawPlayerGlove: (ctx, limbW, limbH, skin, pData) => drawPlayerGlove(ctx, limbW, limbH, skin, pData)
 };
 
 // ====== ГЛАВНЫЙ ЦИКЛ ======

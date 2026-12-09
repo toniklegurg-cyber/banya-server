@@ -41,7 +41,18 @@
       if(!data || !data.id) return;
       delete online.players[data.id];
     });
-    online.socket.on('guestsSync', (serverGuestsArr) => { if(window.state) window.state.guests = serverGuestsArr || []; });
+    online.socket.on('guestsSync', (data) => {
+      if(!window.state) return;
+      if(Array.isArray(data)) {
+        window.state.guests = data;
+      } else if(data && typeof data === 'object') {
+        if(Array.isArray(data.guests)) window.state.guests = data.guests;
+        if(data.cat && window.state.cat) {
+          Object.assign(window.state.cat, data.cat);
+          window.state.cat.initialized = true;
+        }
+      }
+    });
     online.socket.on('guestUpdated', (updatedG) => {
       if(!window.state || !Array.isArray(window.state.guests)) return;
       const idx = window.state.guests.findIndex(x => x.id === updatedG.id);
@@ -70,6 +81,10 @@
           }
         }
         if(resp.guests && window.state) window.state.guests = resp.guests;
+        if(resp.cat && window.state && window.state.cat) {
+          Object.assign(window.state.cat, resp.cat);
+          window.state.cat.initialized = true;
+        }
         onSuccess && onSuccess(resp.player, resp);
       } else {
         onError && onError(resp && resp.error ? resp.error : 'Ошибка входа');
@@ -105,38 +120,54 @@
     const currentRoom = window.state ? window.state.room : 'lobby';
     for (const [id, p] of Object.entries(online.players)) {
       if (!p || p.room !== currentRoom || p.x === undefined || p.y === undefined) continue;
-      const s = worldToScreen(p.x, p.y);
+
+      if (p._renderX === undefined || Math.abs(p._renderX - p.x) > 300) {
+        p._renderX = p.x;
+        p._renderY = p.y;
+      } else {
+        p._renderX += (p.x - p._renderX) * 0.25;
+        p._renderY += (p.y - p._renderY) * 0.25;
+      }
+
+      const s = worldToScreen(p._renderX, p._renderY);
       const r = 18 * scale * 1.3;
 
-      ctx.save();
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      ctx.beginPath();
-      ctx.ellipse(s.x, s.y + r * 0.94, r * 0.82, r * 0.3, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      if (window.GameRender) {
+        const isWhipping = (window.state && window.state.gameTime < p.whippingUntil) || p.is_whipping;
+        if (p.action === 'swimming' || p.action === 'in_font') {
+          window.GameRender.inWater(ctx, s.x, s.y, r, p.action === 'swimming', p, scale, performance.now() / 200);
+        } else if (p.action === 'lying') {
+          window.GameRender.lying(ctx, s.x, s.y, r, p.lying_mode || 'vertical', p.head_side || 'top', isWhipping, p, scale);
+        } else if (p.action === 'eating') {
+          window.GameRender.eating(ctx, s.x, s.y, r, p.food_emoji || '🍔', p, scale);
+        } else if (p.action === 'sitting') {
+          window.GameRender.seated(ctx, s.x, s.y, r, isWhipping, p, scale);
+        } else {
+          window.GameRender.standing(ctx, s.x, s.y, r, isWhipping, p, scale, performance.now() / 200);
+        }
+      } else {
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(s.x, s.y + r * 0.94, r * 0.82, r * 0.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
 
-      ctx.save();
-      ctx.translate(s.x, s.y);
-      const headSize = r * 0.80, torsoW = r * 1.02, torsoH = r * 1.24, limbW = r * 0.34, limbH = r * 1.02, skin = '#ffd8b5';
-      
-      // Draw remote player body/clothes simply
-      ctx.fillStyle = p.shirt_color || '#2e7d32';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, torsoW * 0.5, torsoH * 0.5, 0, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        const headSize = r * 0.80, torsoW = r * 1.02, torsoH = r * 1.24, skin = '#ffd8b5';
+        ctx.fillStyle = p.shirt_color || '#2e7d32';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, torsoW * 0.5, torsoH * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const headCY = -torsoH * 0.42 - headSize * 0.5;
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.arc(0, headCY, headSize * 0.54, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
-      // Head
-      const headCY = -torsoH * 0.42 - headSize * 0.5;
-      const headGrad = ctx.createRadialGradient(-headSize * 0.2, headCY - headSize * 0.2, headSize * 0.1, 0, headCY, headSize * 0.58);
-      headGrad.addColorStop(0, '#ffe8d2');
-      headGrad.addColorStop(1, skin);
-      ctx.fillStyle = headGrad;
-      ctx.beginPath();
-      ctx.arc(0, headCY, headSize * 0.54, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // Nickname tag
       if (p.nickname) {
         ctx.save();
         ctx.font = `bold ${11 * scale}px sans-serif`;
