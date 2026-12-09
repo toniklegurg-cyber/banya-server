@@ -60,21 +60,59 @@
       else window.state.guests.push(updatedG);
     });
   }
+  function checkPlayer(idOrObj, cb){
+    if(!online.socket) connectSocket();
+    let tgIdVal = null;
+    try {
+      if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user) {
+        tgIdVal = window.Telegram.WebApp.initDataUnsafe.user.id ? String(window.Telegram.WebApp.initDataUnsafe.user.id) : null;
+      }
+    } catch(e) {}
+    let localId = null;
+    try {
+      localId = localStorage.getItem('banya_player_id');
+      if (!localId && !tgIdVal) {
+        localId = 'player_' + Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
+        localStorage.setItem('banya_player_id', localId);
+      }
+    } catch(e) {}
+
+    const targetId = (typeof idOrObj === 'object' && idOrObj !== null) ? (idOrObj.id || idOrObj.tgId) : (idOrObj || tgIdVal || localId);
+
+    online.socket.emit('checkPlayer', { id: targetId, tgId: tgIdVal }, (resp) => {
+      if(resp && resp.ok && resp.exists){
+        cb && cb(resp.player);
+      } else {
+        cb && cb(null);
+      }
+    });
+  }
+
   function loginWithNickname(nickname, userId, onSuccess, onError){
     if(!online.socket) connectSocket();
     let tgIdVal = null;
     try {
       if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user) {
-        tgIdVal = window.Telegram.WebApp.initDataUnsafe.user.id || null;
+        tgIdVal = window.Telegram.WebApp.initDataUnsafe.user.id ? String(window.Telegram.WebApp.initDataUnsafe.user.id) : null;
       }
     } catch(e) {}
     let localId = null;
-    try { localId = localStorage.getItem('banya_player_id'); } catch(e) {}
-    const finalUserId = userId || localId;
+    try {
+      localId = localStorage.getItem('banya_player_id');
+      if (!localId && !tgIdVal) {
+        localId = 'player_' + Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
+        localStorage.setItem('banya_player_id', localId);
+      }
+    } catch(e) {}
 
-    online.socket.emit('join', { nickname, id: finalUserId, tgId: tgIdVal, room: window.state ? window.state.room : 'lobby' }, (resp) => {
+    const finalUserId = tgIdVal ? String(tgIdVal) : (userId || localId);
+
+    online.socket.emit('join', { nickname, id: finalUserId, tgId: tgIdVal ? String(tgIdVal) : null, room: window.state ? window.state.room : 'lobby' }, (resp) => {
       if(resp && resp.ok){
         online.myId = resp.playerId; online.ready = true; online.offline = false;
+        if(resp.player && resp.player.id) {
+          try { localStorage.setItem('banya_player_id', resp.player.id); } catch(e){}
+        }
         if(resp.players && typeof resp.players === 'object') {
           for(const [pid, pdata] of Object.entries(resp.players)) {
             if(pid !== online.myId) online.players[pid] = pdata;
@@ -193,6 +231,7 @@
   window.BanyaOnline = {
     connect: connectSocket,
     login: loginWithNickname,
+    checkPlayer: checkPlayer,
     sync: syncPlayer,
     save: saveProfile,
     roomChange: notifyRoomChange,
