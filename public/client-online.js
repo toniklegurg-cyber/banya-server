@@ -77,7 +77,7 @@
       }
     } catch(e) {}
 
-    const targetId = (typeof idOrObj === 'object' && idOrObj !== null) ? (idOrObj.id || idOrObj.tgId) : (idOrObj || tgIdVal || localId);
+    const targetId = tgIdVal || (typeof idOrObj === 'object' && idOrObj !== null ? (idOrObj.tgId || idOrObj.id) : (typeof idOrObj === 'string' ? idOrObj : null)) || localId;
 
     online.socket.emit('checkPlayer', { id: targetId, tgId: tgIdVal }, (resp) => {
       if(resp && resp.ok && resp.exists){
