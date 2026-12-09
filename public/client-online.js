@@ -43,22 +43,80 @@
     });
     online.socket.on('guestsSync', (data) => {
       if(!window.state) return;
+      let incomingGuests = [];
       if(Array.isArray(data)) {
-        window.state.guests = data;
+        incomingGuests = data;
       } else if(data && typeof data === 'object') {
-        if(Array.isArray(data.guests)) window.state.guests = data.guests;
+        if(Array.isArray(data.guests)) incomingGuests = data.guests;
         if(data.cat && window.state.cat) {
           Object.assign(window.state.cat, data.cat);
           window.state.cat.initialized = true;
         }
       }
+      if(!window.state.guests) window.state.guests = [];
+      incomingGuests.forEach(ing => {
+        let existing = window.state.guests.find(x => x.id === ing.id);
+        if(existing) {
+          existing.targetX = ing.x;
+          existing.targetY = ing.y;
+          if(existing.room !== ing.room || Math.hypot(ing.x - existing.x, ing.y - existing.y) > 250) {
+            existing.x = ing.x;
+            existing.y = ing.y;
+            existing.targetX = ing.x;
+            existing.targetY = ing.y;
+          }
+          existing.room = ing.room;
+          existing.action = ing.action;
+          existing.dir = ing.dir;
+          Object.assign(existing, ing);
+          existing.targetX = ing.x;
+          existing.targetY = ing.y;
+        } else {
+          ing.targetX = ing.x;
+          ing.targetY = ing.y;
+          window.state.guests.push(ing);
+        }
+      });
     });
     online.socket.on('guestUpdated', (updatedG) => {
       if(!window.state || !Array.isArray(window.state.guests)) return;
       const idx = window.state.guests.findIndex(x => x.id === updatedG.id);
-      if(idx !== -1) Object.assign(window.state.guests[idx], updatedG);
-      else window.state.guests.push(updatedG);
+      if(idx !== -1) {
+        const existing = window.state.guests[idx];
+        existing.targetX = updatedG.x;
+        existing.targetY = updatedG.y;
+        if(existing.room !== updatedG.room || Math.hypot(updatedG.x - existing.x, updatedG.y - existing.y) > 250) {
+          existing.x = updatedG.x;
+          existing.y = updatedG.y;
+          existing.targetX = updatedG.x;
+          existing.targetY = updatedG.y;
+        }
+        Object.assign(existing, updatedG);
+        existing.targetX = updatedG.x;
+        existing.targetY = updatedG.y;
+      } else {
+        updatedG.targetX = updatedG.x;
+        updatedG.targetY = updatedG.y;
+        window.state.guests.push(updatedG);
+      }
     });
+  }
+  function interpolateGuests() {
+    if (!window.state || !Array.isArray(window.state.guests)) return;
+    for (const g of window.state.guests) {
+      if (g.targetX === undefined || g.targetY === undefined) {
+        g.targetX = g.x;
+        g.targetY = g.y;
+      }
+      const dist = Math.hypot(g.targetX - g.x, g.targetY - g.y);
+      if (dist < 1.5 || dist > 250) {
+        g.x = g.targetX;
+        g.y = g.targetY;
+      } else {
+        g.x += (g.targetX - g.x) * 0.25;
+        g.y += (g.targetY - g.y) * 0.25;
+      }
+    }
   }
   function checkPlayer(idOrObj, cb){
     if(!online.socket) connectSocket();
@@ -242,6 +300,7 @@
     guestUnlock: guestUnlock,
     lockGuest: guestLock,
     unlockGuest: guestUnlock,
+    interpolateGuests: interpolateGuests,
     get ready(){ return online.ready; },
     get myId(){ return online.myId; },
     get players(){ return online.players; },

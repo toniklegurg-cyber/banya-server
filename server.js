@@ -327,6 +327,11 @@ function serverSpawnGuest() {
     return arr[Math.floor(Math.random() * arr.length)];
   }
 
+  const offsetX = (Math.random() - 0.5) * 45;
+  const offsetY = (Math.random() - 0.5) * 35;
+  const spawnX = Math.max(80, Math.min(720, 330 + offsetX));
+  const spawnY = Math.max(50, Math.min(120, 35 + offsetY));
+
   const g = {
     id: serverGuestIdCounter++,
     name: generateServerGuestName(),
@@ -343,15 +348,18 @@ function serverSpawnGuest() {
     shoesColor: randomFrom(SHOES_COLORS),
     bathHatColor: randomFrom(BATH_HAT_COLORS),
     hatStyle: isFemale ? 'none' : randomFrom(HAT_STYLES),
-    x: 330 + (Math.random() - 0.5) * 30,
-    y: 35,
+    x: spawnX,
+    y: spawnY,
     dir: Math.PI / 2,
     room: 'guests',
     action: 'entering',
     clothed: true,
     busyBy: null,
     assignedSeatId: null,
-    steamSpotIdx: null
+    steamSpotIdx: null,
+    speed: 90 + Math.random() * 30,
+    path: [],
+    wpIndex: 0
   };
   serverGuests.push(g);
   io.emit('guestsSync', { guests: serverGuests, cat: catState });
@@ -363,14 +371,64 @@ setInterval(() => {
   if (serverGuests.length < 12 && Math.random() < 0.6) {
     serverSpawnGuest();
   }
-  // Небольшое случайное движение/обновление позиций гостей на сервере чтобы у всех были идентичные данные
+  const dt = 1.0;
   serverGuests.forEach(g => {
-    if (g.action === 'entering' && g.y < 200) {
-      g.y += 2;
-    } else if (g.action === 'entering') {
-      g.action = 'sitting_eating';
+    if (!g.speed) g.speed = 100;
+    if (!g.path) g.path = [];
+    if (g.wpIndex === undefined) g.wpIndex = 0;
+
+    if (g.path.length > 0 && g.wpIndex < g.path.length) {
+      const wp = g.path[g.wpIndex];
+      const dist = Math.hypot(wp.x - g.x, wp.y - g.y);
+      const step = g.speed * dt;
+      if (dist <= Math.max(step, 8)) {
+        g.x = wp.x;
+        g.y = wp.y;
+        g.wpIndex++;
+        if (g.wpIndex >= g.path.length) {
+          g.path = [];
+          g.wpIndex = 0;
+          if (g.action === 'entering') g.action = 'sitting_eating';
+        }
+      } else {
+        g.dir = Math.atan2(wp.y - g.y, wp.x - g.x);
+        g.x += Math.cos(g.dir) * step;
+        g.y += Math.sin(g.dir) * step;
+      }
+    } else {
+      if (g.action === 'entering' && g.y < 200) {
+        g.y += 12;
+      } else if (g.action === 'entering') {
+        const scatterX = (Math.random() - 0.5) * 45;
+        const scatterY = (Math.random() - 0.5) * 35;
+        g.x = Math.max(100, Math.min(700, g.x + scatterX));
+        g.y = Math.max(150, Math.min(450, g.y + scatterY));
+        g.action = 'sitting_eating';
+      }
     }
   });
+
+  // Мягкое расталкивание между ботами в одной комнате ближе 26 px
+  for (let i = 0; i < serverGuests.length; i++) {
+    for (let j = i + 1; j < serverGuests.length; j++) {
+      const g1 = serverGuests[i];
+      const g2 = serverGuests[j];
+      if (g1.room === g2.room && g1.action !== 'sitting' && g1.action !== 'lying' && g2.action !== 'sitting' && g2.action !== 'lying') {
+        const dx = g2.x - g1.x;
+        const dy = g2.y - g1.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 26 && dist > 0) {
+          const overlap = (26 - dist) * 0.5;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          g1.x = Math.max(80, Math.min(720, g1.x - nx * Math.min(overlap, 2)));
+          g1.y = Math.max(80, Math.min(520, g1.y - ny * Math.min(overlap, 2)));
+          g2.x = Math.max(80, Math.min(720, g2.x + nx * Math.min(overlap, 2)));
+          g2.y = Math.max(80, Math.min(520, g2.y + ny * Math.min(overlap, 2)));
+        }
+      }
+    }
+  }
 
   // Cat AI movement update on server
   if (catState.room === 'lobby') {

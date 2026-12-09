@@ -1935,6 +1935,10 @@ function getPartnerGuest(g) {
 function updateGuests(dt) {
   const now = state.gameTime;
 
+  if (window.BanyaOnline && typeof window.BanyaOnline.interpolateGuests === 'function') {
+    window.BanyaOnline.interpolateGuests();
+  }
+
   while (state.guestSpawnQueue.length > 0 && state.guestSpawnQueue[0].atTime <= now) {
     if (!findFreeSeat() || state.guests.length >= GUEST_PEAK) {
       state.guestSpawnQueue[0].atTime = now + 3000;
