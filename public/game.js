@@ -1296,9 +1296,9 @@ function startGame() {
   spawnPlayer(false);
 
   const roomObj = ROOMS[state.room] || ROOMS['lobby'];
-  if (roomObj && roomObj.spawn) {
-    state.player.x = roomObj.spawn.x;
-    state.player.y = roomObj.spawn.y;
+  if (roomObj && roomObj.spawnFromDoor) {
+    state.player.x = roomObj.spawnFromDoor.x;
+    state.player.y = roomObj.spawnFromDoor.y;
     state.camera.x = state.player.x;
     state.camera.y = state.player.y;
   }
@@ -2634,17 +2634,7 @@ function updatePlayerTransition(dt) {
   } else {
     state.room = t.toRoom;
     resizeCanvas();
-    const d = t.doorTo;
-    if (d) {
-      const cx = d.x + d.w / 2, cy = d.y + d.h / 2;
-      let px = cx, py = cy;
-      const gap = 38;
-      if (d.y <= 5) py = d.y + d.h + gap;
-      else if (d.y >= ROOMS[t.toRoom].h - 35) py = d.y - gap;
-      else if (d.x <= 5) px = d.x + d.w + gap;
-      else if (d.x >= ROOMS[t.toRoom].w - 35) px = d.x - gap;
-      p.x = px; p.y = py;
-    }
+    spawnPlayer(true);
     p.transition = null;
     if (window.BanyaOnline && window.BanyaOnline.ready && typeof window.BanyaOnline.sync === 'function') {
       window.BanyaOnline.sync(state.player);
