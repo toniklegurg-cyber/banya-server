@@ -4074,6 +4074,7 @@ function drawVolumetricBlock(x, y, w, h, topColor, sideColor, shadowColor) {
 }
 
 function shade(hex, percent) {
+  if (!hex || typeof hex !== 'string') hex = '#888888';
   const num = parseInt(hex.replace('#',''), 16);
   let r = (num >> 16) + percent; let g = ((num >> 8) & 0x00FF) + percent; let b = (num & 0x0000FF) + percent;
   r = Math.max(0, Math.min(255, r)); g = Math.max(0, Math.min(255, g)); b = Math.max(0, Math.min(255, b));
@@ -4931,6 +4932,14 @@ function hexToRgb(hex) {
 }
 
 function drawGuestBody(ctx, g, skin, torsoW, torsoH) {
+  const skinColor = g.skinColor || skin || '#f1c27d';
+  const swimsuitColor = g.swimsuitColor || '#e91e63';
+  const clothTopColor = g.topColor || g.clothTopColor || '#c62828';
+  const clothBottomColor = g.bottomColor || g.clothBottomColor || '#1a237e';
+  const hairColor = g.hairColor || '#5a3a1a';
+  const shoesColor = g.shoesColor || '#3e2723';
+  const bathHatColor = g.bathHatColor || '#ffffff';
+
   let tw = torsoW, th = torsoH;
   if (g.gender === 'female') {
     if (g.bodyType === 'slim') { tw *= 0.78; th *= 1.02; }
@@ -4944,22 +4953,22 @@ function drawGuestBody(ctx, g, skin, torsoW, torsoH) {
 
   if (g.clothed) {
     const topGrad = ctx.createLinearGradient(-tw/2, -th/2, tw/2, th/2);
-    topGrad.addColorStop(0, shade(g.topColor, 12)); topGrad.addColorStop(1, g.topColor);
+    topGrad.addColorStop(0, shade(clothTopColor, 12)); topGrad.addColorStop(1, clothTopColor);
     ctx.fillStyle = topGrad;
     drawRoundRect(ctx, -tw/2, -th/2, tw, th, tw * 0.18); ctx.fill();
   } else if (g.gender === 'female') {
     // Девушка в купальнике!
-    ctx.fillStyle = skin;
+    ctx.fillStyle = skinColor;
     drawRoundRect(ctx, -tw/2, -th/2, tw, th, tw * 0.18); ctx.fill();
-    ctx.fillStyle = g.swimsuitColor;
+    ctx.fillStyle = swimsuitColor;
     drawRoundRect(ctx, -tw * 0.48, -th * 0.25, tw * 0.96, th * 0.28, tw * 0.1); ctx.fill();
     drawRoundRect(ctx, -tw * 0.5, th * 0.22, tw, th * 0.3, tw * 0.12); ctx.fill();
   } else {
-    ctx.fillStyle = skin;
+    ctx.fillStyle = skinColor;
     drawRoundRect(ctx, -tw/2, -th/2, tw, th, tw * 0.18); ctx.fill();
     if (g.bodyType === 'muscular') { ctx.fillStyle = 'rgba(0,0,0,0.15)'; for (let i = 0; i < 2; i++) ctx.fillRect(-tw*0.1, -th*0.15 + i * th * 0.15, tw * 0.2, 2); }
-    if (g.bodyType === 'belly') { ctx.fillStyle = skin; ctx.beginPath(); ctx.ellipse(0, th * 0.15, tw * 0.4, th * 0.2, 0, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = g.bottomColor;
+    if (g.bodyType === 'belly') { ctx.fillStyle = skinColor; ctx.beginPath(); ctx.ellipse(0, th * 0.15, tw * 0.4, th * 0.2, 0, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = clothBottomColor;
     drawRoundRect(ctx, -tw/2, th*0.25, tw, th*0.3, tw*0.1); ctx.fill();
   }
 }

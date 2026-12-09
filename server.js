@@ -335,10 +335,41 @@ function generateServerGuestName() {
 function serverSpawnGuest() {
   if (serverGuests.length >= GUEST_PEAK) return;
   const gender = Math.random() < 0.48 ? 'female' : 'male';
+  const isFemale = gender === 'female';
+  const MALE_SKIN_COLORS = ['#ffe0bd', '#f1c27d', '#e0ac69', '#c68642', '#8d5524'];
+  const FEMALE_SKIN_COLORS = ['#ffe6cc', '#f5cba7', '#e5b887', '#d19a66', '#9c6434'];
+  const HAIR_COLORS = ['#2b1b0e', '#5a3a1a', '#8b5a2b', '#c49a6c', '#1a1a1a', '#b07d3c', '#d84315'];
+  const CLOTH_TOP_COLORS = ['#c62828', '#1565c0', '#2e7d32', '#6a1b9a', '#ef6c00', '#37474f', '#ffffff', '#8d6e63'];
+  const CLOTH_BOTTOM_COLORS = ['#1a237e', '#283593', '#37474f', '#212121', '#5d4037', '#455a64'];
+  const SWIMSUIT_COLORS = ['#e91e63', '#00acc1', '#ff7043', '#8e24aa', '#00897b', '#fdd835', '#d81b60'];
+  const SHOES_COLORS = ['#1a1a1a', '#3e2723', '#4e342e', '#263238', '#ffffff', '#8d6e63'];
+  const BATH_HAT_COLORS = ['#ffffff', '#d7ccc8', '#1b5e20', '#1565c0', '#c62828', '#ef6c00', '#6a1b9a', '#fbc02d'];
+  const BODY_TYPES = ['thin', 'normal', 'muscular', 'belly'];
+  const FEMALE_BODY_TYPES = ['slim', 'curvy', 'fit'];
+  const HAIR_STYLES = ['short', 'medium', 'bald', 'long'];
+  const FEMALE_HAIR_STYLES = ['long', 'ponytail', 'bun', 'bob'];
+  const HAT_STYLES = ['none', 'cap', 'beanie', 'bandana'];
+
+  function randomFrom(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
   const g = {
     id: serverGuestIdCounter++,
     name: generateServerGuestName(),
     gender,
+    bodyType: isFemale ? randomFrom(FEMALE_BODY_TYPES) : randomFrom(BODY_TYPES),
+    skinColor: isFemale ? randomFrom(FEMALE_SKIN_COLORS) : randomFrom(MALE_SKIN_COLORS),
+    hairStyle: isFemale ? randomFrom(FEMALE_HAIR_STYLES) : randomFrom(HAIR_STYLES),
+    hairColor: randomFrom(HAIR_COLORS),
+    clothTopColor: randomFrom(CLOTH_TOP_COLORS),
+    clothBottomColor: randomFrom(CLOTH_BOTTOM_COLORS),
+    topColor: randomFrom(CLOTH_TOP_COLORS),
+    bottomColor: randomFrom(CLOTH_BOTTOM_COLORS),
+    swimsuitColor: randomFrom(SWIMSUIT_COLORS),
+    shoesColor: randomFrom(SHOES_COLORS),
+    bathHatColor: randomFrom(BATH_HAT_COLORS),
+    hatStyle: isFemale ? 'none' : randomFrom(HAT_STYLES),
     x: 330 + (Math.random() - 0.5) * 30,
     y: 35,
     dir: Math.PI / 2,
