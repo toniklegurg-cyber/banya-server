@@ -1,0 +1,5 @@
+- Никогда не перезаписывай весь файл целиком, используй только точечную замену (replace_in_file / editor).
+- Запрещено удалять существующие методы из window.BanyaOnline (login, save, sync, roomChange, renderRemotePlayers, guestAction, guestLock, guestUnlock, checkPlayer).
+- Запрещено удалять из render() и update() вызовы синхронизации и отрисовки других игроков, взаимодействия с мебелью и старта игры.
+- Перед завершением любой задачи обязательно запускай проверку синтаксиса: node --check server.js && node --check public/client-online.js && node --check public/game.js.
+- При любом изменении клиентских файлов увеличивай параметр ?v=... в public/index.html.

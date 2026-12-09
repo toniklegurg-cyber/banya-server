@@ -70,57 +70,72 @@ function saveDb() {
   }
 }
 
-async function findPlayerById(id) {
-  if (!id) return null;
-  const strId = String(id);
-  if (pgPool) {
-    try {
-      const res = await pgPool.query('SELECT * FROM players WHERE id = $1 OR tg_id = $1 LIMIT 1', [strId]);
-      if (res.rows.length > 0) {
-        const row = res.rows[0];
-        return {
-          id: row.id,
-          tgId: row.tg_id,
-          nickname: row.nickname,
-          last_seen: row.last_seen,
-          ...row.data
-        };
+async function findPlayerAdvanced(tgId, id, nickname) {
+  let row = null;
+  // 1) By tgId
+  if (tgId) {
+    const strTg = String(tgId);
+    if (pgPool) {
+      try {
+        const res = await pgPool.query('SELECT * FROM players WHERE tg_id = $1 OR id = $1 LIMIT 1', [strTg]);
+        if (res.rows.length > 0) {
+          const r = res.rows[0];
+          row = { id: r.id, tgId: r.tg_id, nickname: r.nickname, last_seen: r.last_seen, ...r.data };
+        }
+      } catch (err) {
+        console.error('[DB] pg findPlayerAdvanced tgId error:', err);
       }
-      return null;
-    } catch (err) {
-      console.error('[DB] pg findPlayerById error:', err);
-      return null;
+    } else {
+      row = playersDb.find(p => String(p.tgId) === strTg || String(p.id) === strTg) || null;
     }
-  } else {
-    return playersDb.find(p => String(p.tgId) === strId || String(p.id) === strId) || null;
   }
+
+  // 2) By id (playerId) if not found yet
+  if (!row && id) {
+    const strId = String(id);
+    if (pgPool) {
+      try {
+        const res = await pgPool.query('SELECT * FROM players WHERE id = $1 OR tg_id = $1 LIMIT 1', [strId]);
+        if (res.rows.length > 0) {
+          const r = res.rows[0];
+          row = { id: r.id, tgId: r.tg_id, nickname: r.nickname, last_seen: r.last_seen, ...r.data };
+        }
+      } catch (err) {
+        console.error('[DB] pg findPlayerAdvanced id error:', err);
+      }
+    } else {
+      row = playersDb.find(p => String(p.id) === strId || String(p.tgId) === strId) || null;
+    }
+  }
+
+  // 3) By nickname case-insensitive if still not found
+  if (!row && nickname) {
+    const nickTrim = nickname.trim();
+    if (pgPool) {
+      try {
+        const res = await pgPool.query('SELECT * FROM players WHERE LOWER(nickname) = LOWER($1) LIMIT 1', [nickTrim]);
+        if (res.rows.length > 0) {
+          const r = res.rows[0];
+          row = { id: r.id, tgId: r.tg_id, nickname: r.nickname, last_seen: r.last_seen, ...r.data };
+        }
+      } catch (err) {
+        console.error('[DB] pg findPlayerAdvanced nickname error:', err);
+      }
+    } else {
+      row = playersDb.find(p => p.nickname && p.nickname.toLowerCase() === nickTrim.toLowerCase()) || null;
+    }
+  }
+
+  return row;
+}
+
+async function findPlayerById(id) {
+  return findPlayerAdvanced(id, id, null);
 }
 
 async function findPlayerByNick(nickname) {
-  if (!nickname) return null;
-  if (pgPool) {
-    try {
-      const res = await pgPool.query('SELECT * FROM players WHERE nickname = $1 LIMIT 1', [nickname]);
-      if (res.rows.length > 0) {
-        const row = res.rows[0];
-        return {
-          id: row.id,
-          tgId: row.tg_id,
-          nickname: row.nickname,
-          last_seen: row.last_seen,
-          ...row.data
-        };
-      }
-      return null;
-    } catch (err) {
-      console.error('[DB] pg findPlayerByNick error:', err);
-      return null;
-    }
-  } else {
-    return playersDb.find(p => p.nickname === nickname) || null;
-  }
+  return findPlayerAdvanced(null, null, nickname);
 }
-
 async function createPlayer(nickname, tgId = null) {
   const strTgId = tgId ? String(tgId) : null;
   const player = {
@@ -169,7 +184,21 @@ async function updatePlayerInDb(id, data) {
         console.error(`[DB] updatePlayerInDb error: player not found for id ${strId}`);
         return;
       }
-      const updated = { ...existing, ...data };
+      
+      // Защита от потери доната/прогресса / перезаписи меньшими значениями
+      const mergedMoney = (data.money !== undefined && existing.money !== undefined) ? Math.max(Number(existing.money) || 0, Number(data.money) || 0) : (data.money !== undefined ? data.money : existing.money);
+      let mergedPurchased = existing.purchased_ids || [];
+      if (data.purchased_ids && Array.isArray(data.purchased_ids)) {
+        const set = new Set([...mergedPurchased, ...data.purchased_ids]);
+        mergedPurchased = Array.from(set);
+      }
+
+      const updated = { 
+        ...existing, 
+        ...data, 
+        money: mergedMoney, 
+        purchased_ids: mergedPurchased 
+      };
       const newTgId = updated.tgId || existing.tgId || null;
       const newNick = updated.nickname || existing.nickname || '';
       const pId = existing.id;
@@ -192,7 +221,21 @@ async function updatePlayerInDb(id, data) {
       console.error(`[DB] updatePlayerInDb error (JSON): player not found for id ${strId}`);
       return;
     }
-    playersDb[idx] = { ...playersDb[idx], ...data, last_seen: new Date().toISOString() };
+    const existing = playersDb[idx];
+    const mergedMoney = (data.money !== undefined && existing.money !== undefined) ? Math.max(Number(existing.money) || 0, Number(data.money) || 0) : (data.money !== undefined ? data.money : existing.money);
+    let mergedPurchased = existing.purchased_ids || [];
+    if (data.purchased_ids && Array.isArray(data.purchased_ids)) {
+      const set = new Set([...mergedPurchased, ...data.purchased_ids]);
+      mergedPurchased = Array.from(set);
+    }
+
+    playersDb[idx] = { 
+      ...existing, 
+      ...data, 
+      money: mergedMoney, 
+      purchased_ids: mergedPurchased, 
+      last_seen: new Date().toISOString() 
+    };
     saveDb();
   }
 }
@@ -293,24 +336,32 @@ io.on('connection', (socket) => {
     }
   });
   socket.on('join', async (data, cb) => {
-    const { nickname, id, room } = data || {};
+    const { nickname, id, room, tgId } = data || {};
+    const effectiveId = tgId || id;
     let row = null;
 
-    if (id) {
+    // Priority lookup: 1) by tgId / id, 2) by nickname case-insensitive
+    if (effectiveId) {
+      row = await findPlayerById(effectiveId);
+    }
+    if (!row && id && id !== effectiveId) {
       row = await findPlayerById(id);
     }
-
     if (!row && nickname) {
       row = await findPlayerByNick(nickname.trim());
     }
 
     if (!row) {
       if (!nickname) return cb && cb({ ok: false, error: 'Нужен ник' });
-      row = await createPlayer(nickname.trim(), id);
+      row = await createPlayer(nickname.trim(), effectiveId);
     } else {
       const updates = {};
-      if (id && !row.tgId) {
-        row.tgId = String(id);
+      if (effectiveId && !row.tgId && !row.id) {
+        row.tgId = String(effectiveId);
+        updates.tgId = row.tgId;
+      }
+      if (effectiveId && row.id && row.id !== String(effectiveId) && !row.tgId) {
+        row.tgId = String(effectiveId);
         updates.tgId = row.tgId;
       }
       if (nickname && row.nickname !== nickname.trim()) {
@@ -325,10 +376,16 @@ io.on('connection', (socket) => {
     myPlayerId = row.id;
     players[socket.id] = { ...row, room: room || (data && data.room) || 'lobby' };
 
+    const activePlayersMap = {};
+    Object.values(players).forEach(p => {
+      activePlayersMap[p.id] = formatPublicPlayer(p);
+    });
+
     cb && cb({ 
       ok: true, 
       playerId: row.id, 
       player: players[socket.id],
+      players: activePlayersMap,
       guests: serverGuests,
       gameTime: serverGameTime,
       phaseIndex: serverPhaseIndex
