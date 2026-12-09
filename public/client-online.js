@@ -164,14 +164,13 @@
       if(!window.state) return;
       if(data.newMoney !== undefined) {
         window.state.money = data.newMoney;
-      } else if(data.addedCoins) {
-        window.state.money += data.addedCoins;
       }
       if(data.itemId && !window.state.purchasedIds.has(data.itemId)) {
         window.state.purchasedIds.add(data.itemId);
       }
       if(typeof updateUI === 'function') updateUI();
       if(typeof syncCurrentProfileToServer === 'function') syncCurrentProfileToServer();
+      alert('Покупка успешно зачислена! ⭐');
     });
     }
   function goOffline(msg){ online.offline = true; online.ready = true; updateOnlineStatus(msg || 'Офлайн', '#666'); }

@@ -579,6 +579,7 @@ app.post('/api/create-star-invoice', async (req, res) => {
 
 // Polling for Telegram Bot updates
 let botOffset = 0;
+const processedCharges = new Set();
 async function pollTelegramUpdates() {
   const botToken = process.env.BOT_TOKEN;
   if (!botToken) return;
@@ -596,6 +597,18 @@ async function pollTelegramUpdates() {
 
         if (update.message && update.message.successful_payment) {
           const payment = update.message.successful_payment;
+          const chargeId = payment.telegram_payment_charge_id;
+          if (chargeId && processedCharges.has(chargeId)) {
+            return;
+          }
+          if (chargeId) {
+            processedCharges.add(chargeId);
+            if (processedCharges.size > 1000) {
+              const firstVal = processedCharges.values().next().value;
+              processedCharges.delete(firstVal);
+            }
+          }
+
           const payloadStr = payment.invoice_payload;
           let payload = {};
           try { payload = JSON.parse(payloadStr); } catch(e){}

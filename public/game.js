@@ -672,16 +672,7 @@ function renderShopCategory(cat) {
               if (window.Telegram && window.Telegram.WebApp && typeof window.Telegram.WebApp.openInvoice === 'function') {
                 window.Telegram.WebApp.openInvoice(data.invoiceUrl, (status) => {
                   if (status === 'paid') {
-                    if (isCoin) {
-                      state.money += (item.coins || 0);
-                    } else {
-                      state.purchasedIds.add(item.id);
-                      addPurchasedItemToWardrobe('shirts', item);
-                    }
-                    updateUI();
-                    renderShopCategory('stars');
-                    syncCurrentProfileToServer();
-                    alert('Покупка успешно совершена! ⭐');
+                    alert(isCoin ? `Оплата прошла! Начисляем $${item.coins}...` : 'Оплата прошла! Добавляем предмет в шкаф...');
                   }
                 });
               } else {
