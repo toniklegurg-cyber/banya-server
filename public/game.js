@@ -1081,7 +1081,7 @@ nickInput.addEventListener('compositionend', refreshLoginBtn);
 setInterval(refreshLoginBtn, 300);
 
 function syncCurrentProfileToServer() {
-  if (!window.BanyaOnline || !window.BanyaOnline.ready || window.BanyaOnline.offline) return;
+  if (!window.BanyaOnline || typeof window.BanyaOnline.save !== 'function' || !window.BanyaOnline.ready || window.BanyaOnline.offline) return;
   window.BanyaOnline.save({
     x: state.player.x,
     y: state.player.y,
