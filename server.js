@@ -850,5 +850,51 @@ app.get('/api/admin/players', async (req, res) => {
   }
 });
 
+app.get('/api/admin/set-money', async (req, res) => {
+  const { key, tgId, money } = req.query || {};
+  if (key !== 'banya2026') {
+    return res.status(403).json({ ok: false, error: 'Access denied' });
+  }
+  if (!tgId || money === undefined) {
+    return res.status(400).json({ ok: false, error: 'Missing tgId or money' });
+  }
+
+  const newMoneyVal = Number(money);
+  if (isNaN(newMoneyVal)) {
+    return res.status(400).json({ ok: false, error: 'Invalid money value' });
+  }
+
+  try {
+    let playerRow = await findAndMergePlayer(tgId, null);
+    if (!playerRow) {
+      // If player doesn't exist yet in DB, create one with this tgId
+      playerRow = await createPlayer('Игрок', tgId);
+    }
+
+    playerRow.money = newMoneyVal;
+    await updatePlayerInDb(playerRow.id, { money: newMoneyVal });
+
+    // Если игрок сейчас онлайн в игре — сразу отправь его сокету событие starPurchaseSuccess ({ newMoney: Number(query.money) })
+    let foundOnline = false;
+    for (const [sId, pSock] of Object.entries(players)) {
+      if (pSock.id === String(playerRow.id) || pSock.tgId === String(tgId)) {
+        pSock.money = newMoneyVal;
+        foundOnline = true;
+        io.to(sId).emit('starPurchaseSuccess', { newMoney: newMoneyVal });
+      }
+    }
+
+    return res.json({
+      ok: true,
+      tgId: String(tgId),
+      nickname: playerRow.nickname || 'Игрок',
+      newMoney: newMoneyVal
+    });
+  } catch (err) {
+    console.error('[Admin] set-money error:', err);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`[SERVER] Listening on http://0.0.0.0:${PORT}`));
