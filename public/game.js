@@ -5937,6 +5937,11 @@ function drawRoundRect(ctx, x, y, w, h, r) {
 };
 
 window.GameRender = {
+  standing: (ctx, x, y, r, isWhipping, pData, scale, walkTime) => drawPlayerStanding(x, y, r, isWhipping, pData, scale, walkTime),
+  seated: (ctx, x, y, r, isWhipping, pData, scale) => drawPlayerSeated(x, y, r, isWhipping, pData, scale),
+  lying: (ctx, x, y, r, mode, headSide, isWhipping, pData, scale) => drawPlayerLying(x, y, r, mode || 'vertical', headSide || 'top', isWhipping, pData, scale),
+  eating: (ctx, x, y, r, foodEmoji, pData, scale) => drawPlayerEating(x, y, r, foodEmoji || '🍔', pData, scale),
+  inWater: (ctx, x, y, r, isSwimming, pData, scale, walkTime) => drawPlayerInWater(ctx, x, y, r, isSwimming, pData, scale, walkTime),
   drawPlayerStanding: (ctx, x, y, r, isWhipping, pData, scale, walkTime) => drawPlayerStanding(x, y, r, isWhipping, pData, scale, walkTime),
   drawPlayerSeated: (ctx, x, y, r, isWhipping, pData, scale) => drawPlayerSeated(x, y, r, isWhipping, pData, scale),
   drawPlayerLying: (ctx, x, y, r, mode, headSide, isWhipping, pData, scale) => drawPlayerLying(x, y, r, mode || 'vertical', headSide || 'top', isWhipping, pData, scale),

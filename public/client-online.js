@@ -135,15 +135,25 @@
       if (window.GameRender) {
         const isWhipping = (window.state && window.state.gameTime < p.whippingUntil) || p.is_whipping;
         if (p.action === 'swimming' || p.action === 'in_font') {
-          window.GameRender.inWater(ctx, s.x, s.y, r, p.action === 'swimming', p, scale, performance.now() / 200);
+          if (typeof window.GameRender.inWater === 'function') {
+            window.GameRender.inWater(ctx, s.x, s.y, r, p.action === 'swimming', p, scale, performance.now() / 200);
+          }
         } else if (p.action === 'lying') {
-          window.GameRender.lying(ctx, s.x, s.y, r, p.lying_mode || 'vertical', p.head_side || 'top', isWhipping, p, scale);
+          if (typeof window.GameRender.lying === 'function') {
+            window.GameRender.lying(ctx, s.x, s.y, r, p.lying_mode || 'vertical', p.head_side || 'top', isWhipping, p, scale);
+          }
         } else if (p.action === 'eating') {
-          window.GameRender.eating(ctx, s.x, s.y, r, p.food_emoji || '🍔', p, scale);
+          if (typeof window.GameRender.eating === 'function') {
+            window.GameRender.eating(ctx, s.x, s.y, r, p.food_emoji || '🍔', p, scale);
+          }
         } else if (p.action === 'sitting') {
-          window.GameRender.seated(ctx, s.x, s.y, r, isWhipping, p, scale);
+          if (typeof window.GameRender.seated === 'function') {
+            window.GameRender.seated(ctx, s.x, s.y, r, isWhipping, p, scale);
+          }
         } else {
-          window.GameRender.standing(ctx, s.x, s.y, r, isWhipping, p, scale, performance.now() / 200);
+          if (typeof window.GameRender.standing === 'function') {
+            window.GameRender.standing(ctx, s.x, s.y, r, isWhipping, p, scale, performance.now() / 200);
+          }
         }
       } else {
         ctx.save();
