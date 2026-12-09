@@ -220,6 +220,7 @@ const state = {
   },
   steamLevel: 0,
   steamThrowCount: 0,
+  lastSteamDropTime: 0,
   pendingRewards: [],
   floatingTexts: [],
   joystick: { active: false, dx: 0, dy: 0, id: null, baseX: 0, baseY: 0 },
@@ -2861,7 +2862,7 @@ function handleInteract(target, buttonKind) {
   const now = state.gameTime;
 
   if (target.type === 'stove') {
-    if (state.steamThrowCount >= 5 || state.steamLevel >= 100) {
+    if (state.steamThrowCount >= 5) {
       sayPlayer('Парку уже на максимуме (5/5)!', 2000);
       return;
     }
@@ -2871,12 +2872,12 @@ function handleInteract(target, buttonKind) {
     }
     state.energy = Math.max(0, state.energy - 2);
     state.steamThrowCount = Math.min(5, (state.steamThrowCount || 0) + 1);
-    state.steamLevel = Math.min(100, state.steamThrowCount * 20);
+    state.lastSteamDropTime = now;
     updateUI();
-    sayPlayer(`Поддал парку (${state.steamThrowCount}/5)! Пш-ш-ш!`, 2400);
+    sayPlayer(`Поддал парку! (${state.steamThrowCount}/5)`, 2400);
     const room = ROOMS['steam'];
     if (room && room.stove) {
-      addFloatingText('steam', room.stove.x + room.stove.w / 2, room.stove.y - 15, `+20 Пар (${state.steamThrowCount}/5) 💨`, '#ffffff');
+      addFloatingText('steam', room.stove.x + room.stove.w / 2, room.stove.y - 15, `Поддал парку! (${state.steamThrowCount}/5)`, '#ffffff');
     }
     updateActionButton();
     return;
@@ -3356,9 +3357,16 @@ function findInteractTarget() {
     }
   }
 
-  if (state.room === 'steam' && room.stove && isClose(p, room.stove, TOUCH_RADIUS + 12)) {
-    if (state.steamLevel < 100) {
+  if (state.room === 'steam') {
+    if (room.stove && isClose(p, room.stove, TOUCH_RADIUS + 12)) {
       return { type: 'stove', label: 'Добавить парку' };
+    }
+    if (room.faucet && isClose(p, room.faucet, TOUCH_RADIUS + 12)) {
+      if (state.faucet.state === 'empty' && p.broomState === 'dry') {
+        return { type: 'faucet', label: 'Запарить веник' };
+      } else if (state.faucet.state === 'ready' && p.broomState === 'none') {
+        return { type: 'faucet', label: 'Взять запаренный веник' };
+      }
     }
   }
 
@@ -3495,16 +3503,27 @@ function update(dt) {
   }
 
   if (state.room === 'steam') {
-    state.steamLevel = Math.max(0, state.steamLevel - 1.5 * dt);
-    state.steamThrowCount = Math.min(5, Math.floor(state.steamLevel / 20));
-    if (state.energy > 0 && state.steamLevel > 0) {
-      const extraDrain = (state.steamLevel / 100) * 0.8 * dt;
+    if (state.steamThrowCount > 0) {
+      if (!state.lastSteamDropTime) {
+        state.lastSteamDropTime = state.gameTime;
+      } else if (state.gameTime - state.lastSteamDropTime >= 4000) {
+        state.steamThrowCount = Math.max(0, state.steamThrowCount - 1);
+        state.lastSteamDropTime = state.gameTime;
+      }
+    } else {
+      state.lastSteamDropTime = state.gameTime;
+    }
+
+    const fogOpacity = state.steamThrowCount * 0.10; // 0 to 0.50
+    // Additional energy drain: +0.15 energy/sec for each level from 1 to 5
+    if (state.steamThrowCount > 0 && state.energy > 0) {
+      const extraDrain = state.steamThrowCount * 0.15 * dt;
       state.energy = Math.max(0, state.energy - extraDrain);
       updateUI();
     }
   } else {
-    state.steamLevel = Math.max(0, state.steamLevel - 1.5 * dt);
-    state.steamThrowCount = Math.min(5, Math.floor(state.steamLevel / 20));
+    state.steamThrowCount = 0;
+    state.lastSteamDropTime = 0;
   }
 
   if (state.room === 'steam' && state.energy > 0) {
@@ -3665,13 +3684,15 @@ function drawFog() {
     ctx.drawImage(fogImg, s.x - sz/2, s.y - sz/2, sz, sz);
   }
   ctx.globalAlpha = 1.0;
-  if (state.steamLevel > 0) {
-    const alpha = (state.steamLevel / 100) * 0.45;
-    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-    const room = ROOMS.steam;
-    const s1 = worldToScreen(0, 0);
-    const s2 = worldToScreen(room.w, room.h);
-    ctx.fillRect(s1.x, s1.y, s2.x - s1.x, s2.y - s1.y);
+  if (state.room === 'steam') {
+    const alpha = (state.steamThrowCount / 5) * 0.50;
+    if (alpha > 0) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+      const room = ROOMS.steam;
+      const s1 = worldToScreen(0, 0);
+      const s2 = worldToScreen(room.w, room.h);
+      ctx.fillRect(s1.x, s1.y, s2.x - s1.x, s2.y - s1.y);
+    }
   }
   ctx.restore();
 }

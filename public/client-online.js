@@ -107,7 +107,24 @@
             const incG = incomingMap.get(localG.id);
             const isBusyByMe = localG.busyBy === online.myId || localG === window.state.steamSession?.guestId;
             if (!isBusyByMe) {
-              Object.assign(localG, incG);
+              // Smoothly interpolate or preserve ongoing movement path if destination is same/similar,
+              // or only update non-movement state / server authoritative properties to avoid stuttering/looping.
+              localG.room = incG.room !== undefined ? incG.room : localG.room;
+              localG.name = incG.name !== undefined ? incG.name : localG.name;
+              localG.gender = incG.gender !== undefined ? incG.gender : localG.gender;
+              localG.clothed = incG.clothed !== undefined ? incG.clothed : localG.clothed;
+              localG.action = incG.action !== undefined ? incG.action : localG.action;
+              if (incG.x !== undefined && incG.y !== undefined) {
+                // If distance is large or room changed, snap to position; otherwise interpolate towards server position
+                const dist = Math.hypot(incG.x - localG.x, incG.y - localG.y);
+                if (dist > 120 || localG.room !== incG.room) {
+                  localG.x = incG.x;
+                  localG.y = incG.y;
+                } else if (dist > 8 && (!localG.path || localG.path.length === 0)) {
+                  localG.targetX = incG.x;
+                  localG.targetY = incG.y;
+                }
+              }
             } else {
               localG.room = incG.room !== undefined ? incG.room : localG.room;
               localG.name = incG.name !== undefined ? incG.name : localG.name;
