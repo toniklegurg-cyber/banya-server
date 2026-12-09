@@ -1155,6 +1155,8 @@ if (offlineLoginBtn) {
       el.className = 'hatOption' + (item.color === state.hatColor ? ' selected' : '');
       el.innerHTML = getSvgIcon('hats', item.color);
       el.addEventListener('click', () => {
+        hatScreen.style.display = 'none';
+        gameScreen.style.display = 'block';
         state.hatColor = item.color;
         state.bathHatColor = item.color;
         state.hatStyle = 'classic';
@@ -1252,6 +1254,8 @@ loginBtn.addEventListener('click', async () => {
             el.className = 'hatOption' + (item.color === state.hatColor ? ' selected' : '');
             el.innerHTML = getSvgIcon('hats', item.color);
             el.addEventListener('click', () => {
+              hatScreen.style.display = 'none';
+              gameScreen.style.display = 'block';
               state.hatColor = item.color;
               state.bathHatColor = item.color;
               state.hatStyle = 'classic';
@@ -1305,7 +1309,9 @@ function startGame() {
   state.phase = PHASES[0];
   state.phaseStartTime = 0;
   updatePhaseUI();
-  schedulePhaseGuests('morning');
+  if (typeof schedulePhaseGuests === 'function') {
+    schedulePhaseGuests('morning');
+  }
   lastTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
   requestAnimationFrame(loop);
 }
@@ -1639,7 +1645,9 @@ function updateGameTime(dt) {
     state.phaseIndex = (state.phaseIndex + 1) % PHASES.length;
     state.phase = PHASES[state.phaseIndex];
     state.phaseStartTime = state.gameTime;
-    schedulePhaseGuests(state.phase);
+    if (typeof schedulePhaseGuests === 'function') {
+      schedulePhaseGuests(state.phase);
+    }
     updatePhaseUI();
   }
 
